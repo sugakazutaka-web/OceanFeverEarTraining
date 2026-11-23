@@ -6,7 +6,25 @@
   <title>OCEAN FEVER</title>
   <link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon.png">
   <link rel="icon" type="image/png" sizes="180x180" href="./apple-touch-icon.png">
+  <script>
+    // Set the edge appearance before the first paint, including on a cold launch.
+    if (/iPhone/.test(navigator.userAgent) &&
+        (navigator.standalone === true || matchMedia('(display-mode: standalone)').matches)) {
+      document.documentElement.classList.add('iphone-home-screen');
+    }
+  </script>
   <style>
+/* WebKit samples fixed headers to choose the Home Screen status bar effect. */
+.ios-status-bar-edge { display:none; }
+.iphone-home-screen .ios-status-bar-edge {
+  display:block;
+  position:fixed;
+  inset:0 0 auto;
+  height:max(11px, env(safe-area-inset-top, 0px));
+  z-index:2147483647;
+  pointer-events:none;
+  background-color:#031238;
+}
 :root { --orange:#e6bd89;  --accent-border:#826649; --board-crop:38.8235294117647px; color-scheme:dark; font-family:ui-rounded,"Hiragino Sans",system-ui,sans-serif;}
 * { box-sizing:border-box; -webkit-tap-highlight-color:transparent;}
 body { margin:0; -webkit-text-size-adjust:100%;}
@@ -967,6 +985,7 @@ body.scale-question #target-title {display:inline;overflow-wrap:normal;}
 </style>
 </head>
 <body>
+<div class="ios-status-bar-edge" aria-hidden="true"></div>
 <div class="ocean-bubbles" aria-hidden="true"><i style="--x:2%;--size:14px;--speed:10s;--delay:-0s"></i><i style="--x:10%;--size:25px;--speed:11s;--delay:-2s"></i><i style="--x:18%;--size:36px;--speed:12s;--delay:-4s"></i><i style="--x:26%;--size:17px;--speed:13s;--delay:-6s"></i><i style="--x:34%;--size:28px;--speed:14s;--delay:-8s"></i><i style="--x:42%;--size:39px;--speed:10s;--delay:-10s"></i><i style="--x:50%;--size:20px;--speed:11s;--delay:-12s"></i><i style="--x:58%;--size:31px;--speed:12s;--delay:-14s"></i><i style="--x:66%;--size:42px;--speed:13s;--delay:-16s"></i><i style="--x:74%;--size:23px;--speed:14s;--delay:-18s"></i><i style="--x:82%;--size:34px;--speed:10s;--delay:-20s"></i><i style="--x:90%;--size:15px;--speed:11s;--delay:-22s"></i></div>
 <div id="arcade-fx" aria-hidden="true"></div>
   <div class="app-viewport-wrapper">
@@ -3335,6 +3354,7 @@ function recordPracticeChord(def,sequence,plan){
       const ua=navigator.userAgent;
       const iphoneSafari=/iPhone/.test(ua)&&/Safari/.test(ua)&&!/CriOS|FxiOS|EdgiOS|OPiOS/.test(ua);
       const standalone=standaloneDisplay.matches||navigator.standalone===true;
+      document.documentElement.classList.toggle('iphone-home-screen',standalone&&/iPhone/.test(ua));
       document.body.classList.toggle('iphone-safari-browser',iphoneSafari&&!standalone);
     }
     standaloneDisplay.addEventListener('change',updateSafariLayout);
