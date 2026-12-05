@@ -781,7 +781,7 @@ body.endless-mode .coral-cheer .coral-portrait img{left:-37%;}
 .cell.correct.playing-correct rect{fill:#87e39ad9!important;stroke:#cbffcc;stroke-width:3px;}
 .form-success{font-size:clamp(24px,5vw,44px);font-weight:800;}
 .practice-dialog p{font-size:clamp(15px,4vw,20px);line-height:1.7;}
-#practice-speech:focus{outline:none;}
+#practice-speech:focus,.form-dialog #form-prompt:focus{outline:none;box-shadow:none;}
 @media(max-height:500px) and (orientation:landscape){.practice-dialog .practice-face{width:86px;height:86px;}}
 .practice-dialog.tour-notice p{font-size:clamp(18px,4.5vw,22px);}
 /* Block phrase lines need no interleaved inline break opportunities: those
@@ -1581,7 +1581,7 @@ https://github.com/nodeca/pako/blob/main/LICENSE
       if(sessionMode==='endless') return ['easy','hard','all'][endlessProgress.level];
       return appSettings.melodyJazz==='on'?'jazz':difficulty().hard?'hard':'easy';
     }
-    function roundLimit(){if(formPractice())return practiceVariant==='diatonic'?7:Infinity;return practiceMode()?(practiceVariant==='c'?19:practiceVariant==='scale'?21:26):sessionMode==='mxl'?originalState.queue.length:sessionMode==='mix'?15:sessionMode==='normal'?30:100;}
+    function roundLimit(){if(formPractice())return practiceVariant==='diatonic'?7:Infinity;return practiceMode()?(practiceVariant==='c'?19:practiceVariant==='scale'?21:allChordTourOrder.length):sessionMode==='mxl'?originalState.queue.length:sessionMode==='mix'?15:sessionMode==='normal'?30:100;}
     function playbackSpeedFactor(){
       if(sessionMode==='mxl')return 1;
       if(sessionMode==='mix')return mixLevel===2?(questionTypeSelect.value==='scale'?.25:.5):(appSettings.speed==='fast'?.5:1);
@@ -1626,6 +1626,7 @@ https://github.com/nodeca/pako/blob/main/LICENSE
     const basicChordDefinitions = [
       { name: '', intervals: [0, 4, 7], isTension: false },
       { name: 'm', intervals: [0, 3, 7], isTension: false },
+      { name: '6', intervals: [0, 4, 7, 9], isTension: false },
       { name: '7', intervals: [0, 4, 7, 10], isTension: false },
       { name: 'm7', intervals: [0, 3, 7, 10], isTension: false },
       { name: 'maj7', intervals: [0, 4, 7, 11], isTension: false },
@@ -2888,7 +2889,7 @@ function unseenPracticeTypes(defs){
     }
 function practiceChordPlan(){
   if(practiceVariant==='all')return {defs:[allChordTourDefinition(roundStats.total)],triad:false};
-  if(practiceVariant==='c' && roundStats.total<5)return {defs:[basicChordDefinitions[[0,1,5,6,8][roundStats.total]]],triad:true};
+  if(practiceVariant==='c' && roundStats.total<5)return {defs:[basicChordDefinitions.find(d=>d.name===['','m','dim','aug','sus4'][roundStats.total])],triad:true};
   const defs=basicChordDefinitions.filter(d=>d.intervals.length===4);
   return {defs:unseenPracticeTypes(defs),triad:false};
 }
@@ -2912,7 +2913,7 @@ function recordPracticeChord(def,sequence,plan){
     }
 
 
-    const allChordTourOrder=['','m','dim','aug','sus4','sus2','maj7','m7','m(maj7)','m6','7','7sus4','m7♭5','dim7','add9','6/9','maj9','m(add9)','m9','m11','9','7(♭9)','7(♯9)','7(♯11)','13','7(♭13)'];
+    const allChordTourOrder=['','m','dim','aug','sus4','sus2','6','maj7','m7','m(maj7)','m6','7','7sus4','m7♭5','dim7','add9','6/9','maj9','m(add9)','m9','m11','9','7(♭9)','7(♯9)','7(♯11)','13','7(♭13)'];
 
     const intervalPracticeOrder=[[7,''],[12,'m'],[5,'sus4'],[4,''],[3,'m7'],[11,'maj7'],[10,'7'],[2,'sus2'],[1,'m7♭5'],[9,'6/9'],[8,'aug'],[6,'dim'],[14,'add9'],[13,'7(♭9)'],[15,'7(♯9)'],[17,'m11'],[18,'7(♯11)'],[21,'13'],[20,'7(♭13)']];
     function makeIntervalPracticeQuestion(index){
@@ -4711,11 +4712,12 @@ function recordPracticeChord(def,sequence,plan){
     formScreen(formText('練習する課題を選んでね♪','Choose what to practice♪'),returnToPracticeMenu);
     formButton(formOptions, formText('ダイアトニック・コード','Diatonic chords'), chooseFormKey);
     formButton(formOptions, formText('すべてのコード','All chords'), () => {
-      formScreen(formText('［コード選択］でコードを選んで練習します。\n終わるときは［リセット］を押してね。','Use Select chord to choose a chord to practice.\nPress Reset when you are finished.'),formMenu);
+      formScreen(formText('［コード選択］でコードを選びます。\n終わるときは［リセット］を押してね。','Use Select chord to choose a chord.\nPress Reset when you are finished.'),formMenu);
       formButton(formOptions,'OK', () => {
         dictionaryChord = {root:0,type:0,bass:null};
         enterFormPractice('dictionary');
       });
+      formButton(formOptions,formText('戻る','Back'),formMenu);
     });
     formButton(formOptions,formText('戻る','Back'),returnToPracticeMenu);
   }
@@ -4899,7 +4901,7 @@ function recordPracticeChord(def,sequence,plan){
     if(en)practiceSpeech.textContent='Explore the intervals, chords, and scales featured in this game♪';
     else appendCheerPhrases(practiceSpeech,['このゲームで出題される','音程、','コード、','スケールの種類を','このモードで','確認しよう♪']);
     practiceCButton.textContent=en?'Interval practice (in C)\n(19 questions)':'音程の練習（in C）\n（全19問）';
-    practiceAllButton.textContent=en?'Chord practice (in C)\n(26 questions)':'コードの練習（in C）\n（全26問）';
+    practiceAllButton.textContent=en?`Chord practice (in C)\n(${allChordTourOrder.length} questions)`:`コードの練習（in C）\n（全${allChordTourOrder.length}問）`;
     practiceScaleButton.textContent=en?'Scale practice (in C)\n(21 questions)':'スケールの練習（in C）\n（全21問）';
     formEntry.textContent=formText('ギター・コードの練習','Guitar chord practice');
     practiceBack.textContent=en?'Back':'戻る';
@@ -4930,8 +4932,8 @@ function recordPracticeChord(def,sequence,plan){
     practiceStageDialog.classList.toggle('tour-notice',advanced==='all'||advanced==='scale');
     practiceStageSpeech.textContent=appSettings.lang==='on'?'I’ll quiz you on 19 intervals from C♪':'C音からの19個の音程を\n出題するよ♪';
     if(advanced==='all')appendCheerPhrases(practiceStageSpeech,appSettings.lang==='on'
-      ? ['Let’s practice','the 26 chord types','featured in this game♪']
-      : ['このゲームで出題される','26種類のコード・タイプを','練習しよう♪']);
+      ? ['Let’s practice',`the ${allChordTourOrder.length} chord types`,'featured in this game♪']
+      : ['このゲームで出題される',`${allChordTourOrder.length}種類のコード・タイプを`,'練習しよう♪']);
     if(advanced==='scale')appendCheerPhrases(practiceStageSpeech,appSettings.lang==='on'
       ? ['Let’s practice','the 21 scales','featured in this game♪']
       : ['このゲームで出題される','21種類のスケールを','練習しよう♪']);
