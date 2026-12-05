@@ -443,6 +443,7 @@ body.fever-oni .instrument {background:linear-gradient(130deg,#285972,#304e72);}
 #root-markers {pointer-events:none;}
 /* Opaque interiors separate the labels from strings on every screen size. */
 #root-markers .root-marker{fill:var(--fretboard-surface);}
+#root-markers .bass-marker{stroke:#65baff;}
 #root-markers .root-marker.mx-chord-root{fill:#173b59;}
 #root-markers .root-note {font-family:Arial,Helvetica,sans-serif;font-size:17px;font-weight:400;font-synthesis:none;fill:#fff4e5;stroke:none;stroke-width:0;paint-order:normal;}
 @media (orientation:portrait) {
@@ -773,6 +774,8 @@ body.endless-mode .coral-cheer .coral-portrait img{left:-37%;}
 .coral-welcome button.practice-entry:hover:not(:disabled){background:#41596c;border-color:#94a5b2;}
 .practice-dialog .practice-face{width:132px;height:132px;margin:0 auto;}
 .practice-dialog .practice-choice{display:block;width:100%;margin:12px auto;white-space:pre-line;}
+.practice-dialog button.guitar-practice-choice{background:#225058;border-color:#72aca8;color:#effffb;}
+.practice-dialog button.guitar-practice-choice:hover:not(:disabled){background:#2d6267;}
 .practice-dialog .cheer-phrase,#ending-invitation .cheer-phrase{display:inline-block;white-space:nowrap;}
 .form-dialog #form-prompt{white-space:pre-line;}
 .form-dialog .form-options{display:flex;flex-wrap:wrap;gap:5px;margin:8px 0;padding:8px;border:1px solid #44738c;border-radius:10px;}
@@ -2311,20 +2314,21 @@ https://github.com/nodeca/pako/blob/main/LICENSE
       }
     }
 
-    function highlightRootNotes(rootPitchIndex) {
+    function highlightRootNotes(rootPitchIndex, bassPosition = null) {
       if (!rootMarkerGroup) return;
       rootMarkerGroup.innerHTML = '';
       
       positions.forEach(pos => {
-        if (pos.midi % 12 === rootPitchIndex) {
+        const isBass = pos === bassPosition;
+        if (isBass || pos.midi % 12 === rootPitchIndex) {
           const circle = node('circle', {
             cx: pos.cx,
             cy: pos.cy,
             r: 18,
-            class: 'root-marker'
+            class: isBass ? 'root-marker bass-marker' : 'root-marker'
           });
           const rootLabel=node('text',{x:pos.cx,y:pos.cy+5,class:'note root-note'});
-          rootLabel.textContent=noteName(pos.midi);
+          rootLabel.textContent=isBass ? majorKeys[pos.midi % 12] : noteName(pos.midi);
           if(rootLabel.textContent.length>1)rootLabel.style.fontSize='16px';
           rootMarkerGroup.append(circle,rootLabel);
         }
@@ -4674,7 +4678,7 @@ function recordPracticeChord(def,sequence,plan){
   document.body.append(formDialog);
   const formEntry = document.createElement('button');
   formEntry.type = 'button';
-  formEntry.className = 'practice-choice';
+  formEntry.className = 'practice-choice guitar-practice-choice';
   practiceBack.before(formEntry);
   const formDefinitions = [...basicChordDefinitions, ...tensionChordDefinitions];
   const majorKeys = ['C','D♭','D','E♭','E','F','F♯','G','A♭','A','B♭','B'];
@@ -4845,7 +4849,10 @@ function recordPracticeChord(def,sequence,plan){
     releaseMidiVoices(); endGesture(); activeVoices.forEach(stop=>stop());
     await unlockAudio(); if (generation !== gameGeneration) return;
     targetTitle.textContent = game.titleName;
-    highlightRootNotes(game.rootPitchIndex);
+    const bassPosition = practiceVariant === 'dictionary' && dictionaryChord.bass !== null
+      ? game.target.reduce((lowest, pos) => pos.midi < lowest.midi ? pos : lowest)
+      : null;
+    highlightRootNotes(game.rootPitchIndex, bassPosition);
     game.target.forEach(p => p.cell.classList.add(game.answers.includes(p)?'correct':'computer-first'));
     centerForm(); setStatus(null,t('chordPlaying')); playChord(game.chordMidiNotes);
     await wait(1200 * playbackSpeedFactor());
@@ -4863,7 +4870,7 @@ function recordPracticeChord(def,sequence,plan){
     game.phase = 'reward'; recordResult(true); syncFormControls();
     setStatus(null,t('correctMsg'),'correct');
     const banner = document.createElement('div'); banner.className = 'arcade-banner form-success';
-    banner.textContent = formText('正解！','Correct!'); banner.setAttribute('role','status');
+    banner.textContent = practiceVariant === 'diatonic' ? 'GOOD!' : formText('正解！','Correct!'); banner.setAttribute('role','status');
     arcadeLayer.append(banner);
     const generation = gameGeneration;
     setTimeout(() => {
