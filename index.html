@@ -257,6 +257,7 @@ select,.settings-popup .setting-opt-btn { background:#03162f; color:#b3e3f0; bor
 #fretboard>line[x1="76"] { stroke:#cce9d4;}
 #fretboard>line[stroke-width="10"] { stroke:#ffe9a5;}
 #fretboard>circle { fill:#d9be6c;}
+#fretboard .fret-number { text-anchor:middle; dominant-baseline:central; font-size:13px; font-weight:600; fill:#f5dfa1; stroke:#08283a; stroke-width:2px; paint-order:stroke fill; }
 .note { fill:#f3f7df; stroke:#08354a;}
 .string-name { fill:#fff0bc;}
 .scroll-pad,.scroll-arrow { color:#9ad9ec;}
@@ -931,7 +932,7 @@ body.normal-mode .ending-dialog #ending-invitation{
 dialog.challenge-dialog{top:5dvh;bottom:auto;margin-block:0;}
 .challenge-dialog .oni-speech{display:inline-block;box-sizing:border-box;width:auto;max-width:100%;}
 .challenge-dialog.challenge-reply .challenge-choices{visibility:hidden;pointer-events:none;}
-.ending-dialog.practice-ending #ending-invitation{font-size:clamp(20px,2.8vw,24px)!important;}
+.ending-dialog.practice-ending #ending-invitation{display:none;}
 .coral-welcome .welcome-start,.coral-welcome .welcome-modes button{font-size:16px;}
 .coral-welcome .practice-entry{font-size:16px;}
 .coral-welcome .practice-hint{font-size:14px;margin-top:30px;}
@@ -3482,13 +3483,23 @@ function recordPracticeChord(def,sequence,plan){
       const x = fretX(fret);
       svg.append(node('line', { x1: x, y1: y0, x2: x, y2: y0 + boardHeight, stroke: fret === 0 ? '#f2ddba' : '#8f8174', 'stroke-width': fret === 0 ? 10 : 3 }));
     }
-    [3, 5, 7, 9, 15].forEach(fret => svg.append(node('circle', { cx: (fretX(fret - 1) + fretX(fret)) / 2, cy: y0 + boardHeight / 2, r: 7, fill: '#e8c792' })));
-    [y0 + boardHeight / 4, y0 + boardHeight * 3 / 4].forEach(y => svg.append(node('circle', { cx: (fretX(11) + fretX(12)) / 2, cy: y, r: 7, fill: '#e8c792' })));
+    const firstStringY = y0 + 28;
+    const fretNumbers = node('g', {'pointer-events':'none','aria-hidden':'true'});
+    for (const fret of [3, 5, 7, 9, 12, 15]) {
+      const x = (fretX(fret - 1) + fretX(fret)) / 2;
+      const dotHeights = fret === 12 ? [.25, .75] : [.5];
+      for (const fraction of dotHeights) {
+        svg.append(node('circle', {cx:x, cy:y0 + boardHeight * fraction, r:7, fill:'#e8c792'}));
+      }
+      const label = node('text', {x, y:(y0 + firstStringY) / 2, class:'fret-number'});
+      label.textContent = String(fret);
+      fretNumbers.append(label);
+    }
 
     rootMarkerGroup = node('g', { id: 'root-markers' });
 
     strings.forEach((string, index) => {
-      const y = y0 + 28 + index * 55;
+      const y = firstStringY + index * 55;
       svg.append(node('line', { x1: 76, y1: y, x2: x0 + boardWidth, y2: y, stroke: '#cbc0ad', 'stroke-width': 2.5 + index * (strings.length === 6 ? .84 : 1.4) }));
       const name = node('text', { x: 66, y: y + 5, class: 'string-name' });
       name.textContent = string.label;
@@ -3528,7 +3539,7 @@ function recordPracticeChord(def,sequence,plan){
     });
 
       // Draw labels above strings and cells; pointer-events:none preserves fret input.
-      svg.append(rootMarkerGroup);
+      svg.append(rootMarkerGroup, fretNumbers);
       updateInstrumentTexts();
     }
     buildFretboard();
@@ -4316,12 +4327,13 @@ function recordPracticeChord(def,sequence,plan){
       (en?'Keep going and aim for 30 correct answers in a row♪':'30問連続正解を目指してがんばってね♪');
     if(!endless){wrapPopupJapanese(invitation);if(!perfect)wrapPopupJapanese(endingTitle);}
     endingDialog.classList.toggle('practice-ending',practiceMode());
+    if (practiceMode()) endingDialog.removeAttribute('aria-describedby');
+    else endingDialog.setAttribute('aria-describedby','ending-invitation');
     if(practiceMode()){
       const count=roundLimit();
       endingBadge.textContent=`★ ${count} QUESTIONS COMPLETE ★`;
       endingTitle.textContent=en?`Thanks for playing ${count} questions!`:`${count}問おつかれさま！`;
-      if(en)invitation.textContent='Once you feel comfortable, try Normal mode and aim for a winning streak♪';
-      else appendCheerPhrases(invitation,['ゲームに慣れたら、','通常モードで','連続正解を目指してね♪']);
+      invitation.replaceChildren();
     }
     coralLiveReward.hidden=!(sessionMode==='normal' && perfect);
     coralLiveDescription.textContent=en?'The Coral Band is playing “Magical Undersea Party” at a special venue on the ocean floor. Come join us!':'これから海の底の特設会場でコーラル・バンドのライブ「魔法の海底パーティー」があるから、絶対見に来てね！';
@@ -5555,6 +5567,7 @@ function showSpecialEnding(){
   endingActive=true;game.phase='complete';startButton.disabled=replayButton.disabled=true;
   const en=appSettings.lang==='on',perfect=roundStats.correct===roundLimit(),custom=sessionMode==='mxl';
   endingDialog.classList.remove('graduation-ending','practice-ending');
+  endingDialog.setAttribute('aria-describedby','ending-invitation');
   endingTitle.textContent=perfect?(custom?(en?'All correct! You did it!':'全問正解！やったね！'):(en?'All correct! Congratulations!':'全問正解おめでとう！')):(en?`Well done on ${roundLimit()} questions!`:`${roundLimit()}問おつかれさま！`);
   endingBadge.textContent=`★ ${roundLimit()} QUESTIONS COMPLETE ★`;endingCharacter.src=mascotImage;
   endingCharacter.alt=en?'Coral':'コーラル';invitation.replaceChildren();
