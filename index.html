@@ -2211,19 +2211,21 @@ https://github.com/nodeca/pako/blob/main/LICENSE
     }
 
     function playChord(midiNotes) {
-      if (!midiNotes || midiNotes.length === 0) return;
+      if (!midiNotes || midiNotes.length === 0) return 0;
       const sortedMidis = [...midiNotes].sort((a, b) => a - b);
       const voiceScale = instrumentMode !== 'original' ? Math.min(1, 3 / sortedMidis.length) : 1;
       const speedFactor = playbackSpeedFactor();
       
       const startTime = ensureAudio().currentTime;
-      const endTime = startTime + 1.2 * speedFactor;
+      const duration = 1.2 * speedFactor;
+      const endTime = startTime + duration;
       sortedMidis.forEach((midi, idx) => {
         const isRoot = (midi % 12 === game.rootPitchIndex);
         const noteStartTime = startTime + (isRoot ? 0 : idx * .045 * speedFactor);
         // Every voice shares the same final 60 ms release and silence time.
         play(midi, endTime - noteStartTime, (isRoot ? .4 : .25) * voiceScale, noteStartTime, 'chord');
       });
+      return duration * 1000;
     }
 
     async function playChordArpeggio() {
@@ -4343,7 +4345,7 @@ function recordPracticeChord(def,sequence,plan){
     coralLiveReward.hidden=!(sessionMode==='normal' && perfect);
     coralLiveDescription.textContent=en?'The Coral Band is playing “Magical Undersea Party” at a special venue on the ocean floor. Come join us!':'これから海の底の特設会場でコーラル・バンドのライブ「魔法の海底パーティー」があるから、絶対見に来てね！';
     coralLiveLink.textContent=en?'Go to Coral’s live show':'ライブを見に行く';
-    endingStats.hidden=endless || perfect;
+    endingStats.hidden=endless || perfect || (practiceMode() && practiceVariant === 'diatonic');
     endingStats.textContent=en?`${roundStats.correct} correct out of ${roundLimit()}`:`${roundLimit()}問中${roundStats.correct}問正解`;
     practiceRetry.hidden=!practiceMode();
     practiceRetry.textContent=en?'Play again':'もう一度プレイする';
@@ -4854,8 +4856,8 @@ function recordPracticeChord(def,sequence,plan){
       : null;
     highlightRootNotes(game.rootPitchIndex, bassPosition);
     game.target.forEach(p => p.cell.classList.add(game.answers.includes(p)?'correct':'computer-first'));
-    centerForm(); setStatus(null,t('chordPlaying')); playChord(game.chordMidiNotes);
-    await wait(1200 * playbackSpeedFactor());
+    centerForm(); setStatus(null,t('chordPlaying'));
+    await wait(playChord(game.chordMidiNotes));
     if (generation !== gameGeneration) return;
     game.phase = 'guess'; formProgress(); syncFormControls();
   }
@@ -4870,17 +4872,20 @@ function recordPracticeChord(def,sequence,plan){
     game.phase = 'reward'; recordResult(true); syncFormControls();
     setStatus(null,t('correctMsg'),'correct');
     const banner = document.createElement('div'); banner.className = 'arcade-banner form-success';
-    banner.textContent = practiceVariant === 'diatonic' ? 'GOOD!' : formText('正解！','Correct!'); banner.setAttribute('role','status');
+    banner.textContent = 'GOOD!'; banner.setAttribute('role','status');
     arcadeLayer.append(banner);
     const generation = gameGeneration;
     setTimeout(() => {
       banner.remove();
       if (generation !== gameGeneration) return;
-      if (!document.hidden) playChord(game.chordMidiNotes);
-      game.phase = 'result'; syncFormControls();
-      if (practiceVariant === 'diatonic' && roundStats.total === 7) {
-        endingDelayTimer = setTimeout(beginGameEnding,5000);
+      const durationMs = document.hidden ? 0 : playChord(game.chordMidiNotes);
+      if (practiceVariant === 'diatonic' && roundStats.total === roundLimit()) {
+        endingDelayTimer = setTimeout(() => {
+          if (generation === gameGeneration) beginGameEnding();
+        }, durationMs);
+        return;
       }
+      game.phase = 'result'; syncFormControls();
     },1000);
   }
   async function reviewForm() {
@@ -4897,7 +4902,6 @@ function recordPracticeChord(def,sequence,plan){
       if (generation !== gameGeneration) return;
     }
     game.phase = 'result'; syncFormControls();
-    if (practiceVariant === 'diatonic' && roundStats.total === 7) endingDelayTimer = setTimeout(beginGameEnding,1000);
   }
 
   function updatePracticeText(){
@@ -4929,7 +4933,8 @@ function recordPracticeChord(def,sequence,plan){
   }
   document.addEventListener('click',event=>{
     if(!practiceStageDialog.open)return;
-    event.preventDefault();event.stopImmediatePropagation();closePracticeStage();
+    event.preventDefault();event.stopImmediatePropagation();
+    if (!(practiceMode() && practiceVariant === 'diatonic')) closePracticeStage();
   },true);
   practiceStageDialog.addEventListener('close',()=>clearTimeout(practiceStageTimer));
 
@@ -4944,8 +4949,9 @@ function recordPracticeChord(def,sequence,plan){
     if(advanced==='scale')appendCheerPhrases(practiceStageSpeech,appSettings.lang==='on'
       ? ['Let’s practice','the 21 scales','featured in this game♪']
       : ['このゲームで出題される','21種類のスケールを','練習しよう♪']);
+    if (advanced === 'diatonic') practiceStageSpeech.textContent = formText('全7問出題するよ♪','There are 7 questions♪');
     practiceStageDialog.showModal();
-    practiceStageTimer=setTimeout(closePracticeStage,3000);
+    practiceStageTimer=setTimeout(closePracticeStage,advanced === 'diatonic' ? 2000 : 3000);
   }
   function startPractice(variant){
     practiceSavedSettings={type:questionTypeSelect.value,count:noteCountSelect.value};
@@ -4955,7 +4961,7 @@ function recordPracticeChord(def,sequence,plan){
     game={mode:questionTypeSelect.value,phase:'idle',target:[],answers:[],titleName:'',displayKey:'',rootPitchIndex:null,chordMidiNotes:[]};
     clearBoardMarks();updateOriginalInstrumentChoices();updateUIControls();updateStartButton();syncArcadeUI();setStatus(null,t('initialMsg'));
     practiceDialog.close();welcomeDialog.close();
-    if (!formPractice()) showPracticeStage(variant==='c'?false:variant);
+    if (variant !== 'dictionary') showPracticeStage(variant==='c'?false:variant);
   }
   practiceCButton.addEventListener('click',()=>startPractice('c'));
   practiceAllButton.addEventListener('click',()=>startPractice('all'));
