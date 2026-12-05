@@ -781,6 +781,7 @@ body.endless-mode .coral-cheer .coral-portrait img{left:-37%;}
 .form-dialog .form-options{display:flex;flex-wrap:wrap;gap:5px;margin:8px 0;padding:8px;border:1px solid #44738c;border-radius:10px;}
 .form-dialog button.form-option{width:auto;min-width:42px;min-height:38px;margin:0;padding:5px 8px;font-size:14px;}
 .form-dialog button.form-option[aria-pressed="true"]{background:#ffdc79;color:#352607;}
+#fretboard .cell.chord-sounding rect{fill:#ffbd3fa8!important;stroke:#ffe094!important;stroke-width:3px;}
 .cell.correct.playing-correct rect{fill:#87e39ad9!important;stroke:#cbffcc;stroke-width:3px;}
 .form-success{font-size:clamp(24px,5vw,44px);font-weight:800;}
 .practice-dialog p{font-size:clamp(15px,4vw,20px);line-height:1.7;}
@@ -1804,6 +1805,7 @@ https://github.com/nodeca/pako/blob/main/LICENSE
           titleName:pitchNames[rootPitchIndex]+def.name,
           rootPitchIndex,
           chordMidiNotes:chordPlaybackNotes(rootPitchIndex, def.intervals, placed.rootMidi),
+          guitarChordForm:instrumentMode === 'guitar' ? guitarChordForms(rootPitchIndex, def.intervals)[0] : null,
           melodyPhraseId:phrase.id
         };
       }
@@ -2004,7 +2006,7 @@ https://github.com/nodeca/pako/blob/main/LICENSE
       }
     }
 
-    function playCleanGuitar(midi, sustain = .56, volume = .35, scheduledTime, releaseSeconds = .065) {
+    function playCleanGuitar(midi, sustain = .56, volume = .35, scheduledTime, releaseSeconds = .065, onEnded) {
       if (document.hidden) return () => {};
       const ctx = ensureAudio();
       prepareCleanGuitar(ctx);
@@ -2031,6 +2033,7 @@ https://github.com/nodeca/pako/blob/main/LICENSE
         gains.forEach(gain => gain.disconnect());
         highpass.disconnect(); lowpass.disconnect(); release.disconnect();
         activeVoices.delete(stop); queueAudioIdle();
+        onEnded?.();
       };
       const stop = () => {
         if (stopped || remaining === 0) return;
@@ -2210,20 +2213,57 @@ https://github.com/nodeca/pako/blob/main/LICENSE
       return stop;
     }
 
-    function playChord(midiNotes) {
+    function chordFormPositions() {
+      if (formPractice()) return game.target;
+      return game.guitarChordForm ? guitarFormPositions(game.guitarChordForm) : [];
+    }
+
+    let chordPaintFrame = 0;
+    function clearChordLights() {
+      cancelAnimationFrame(chordPaintFrame);
+      svg.querySelectorAll('.chord-sounding').forEach(cell => cell.classList.remove('chord-sounding'));
+    }
+    function lightChordVoices(notes, startTime, endTime, onset) {
+      clearChordLights();
+      const owner = game;
+      const form = chordFormPositions();
+      const remaining = form.slice();
+      const cells = notes.map(midi => {
+        const index = remaining.findIndex(p => p.midi === midi);
+        const position = index >= 0 ? remaining.splice(index, 1)[0] : positions.find(p => p.midi === midi);
+        return position?.cell;
+      });
+      function paint() {
+        const now = audioContext.currentTime;
+        if (game !== owner || now >= endTime || document.hidden) { clearChordLights(); return; }
+        cells.forEach((cell, i) => {
+          if (now >= startTime + onset(notes[i], i)) cell?.classList.add('chord-sounding');
+        });
+        chordPaintFrame = requestAnimationFrame(paint);
+      }
+      paint();
+    }
+
+    function playChord(midiNotes, showFrets = false, onGuitarChordEnded) {
       if (!midiNotes || midiNotes.length === 0) return 0;
       const sortedMidis = [...midiNotes].sort((a, b) => a - b);
       const voiceScale = instrumentMode !== 'original' ? Math.min(1, 3 / sortedMidis.length) : 1;
       const speedFactor = playbackSpeedFactor();
       
+      let remaining = sortedMidis.length;
+      const noteEnded = () => { if (--remaining === 0) onGuitarChordEnded(); };
       const startTime = ensureAudio().currentTime;
       const duration = 1.2 * speedFactor;
       const endTime = startTime + duration;
+      const onset = (midi, idx) => midi % 12 === game.rootPitchIndex ? 0 : idx * .045 * speedFactor;
+      if (showFrets) lightChordVoices(sortedMidis, startTime, endTime, onset);
       sortedMidis.forEach((midi, idx) => {
         const isRoot = (midi % 12 === game.rootPitchIndex);
-        const noteStartTime = startTime + (isRoot ? 0 : idx * .045 * speedFactor);
+        const noteStartTime = startTime + onset(midi, idx);
         // Every voice shares the same final 60 ms release and silence time.
-        play(midi, endTime - noteStartTime, (isRoot ? .4 : .25) * voiceScale, noteStartTime, 'chord');
+        const level = (isRoot ? .4 : .25) * voiceScale;
+        if (onGuitarChordEnded) playCleanGuitar(midi, endTime - noteStartTime, level, noteStartTime, undefined, noteEnded);
+        else play(midi, endTime - noteStartTime, level, noteStartTime, 'chord');
       });
       return duration * 1000;
     }
@@ -2247,8 +2287,10 @@ https://github.com/nodeca/pako/blob/main/LICENSE
       const startTime = audioContext.currentTime;
 
       const endTime = startTime + (sortedMidis.length - 1) * intervalMs / 1000 + sustainTime;
+      const onset = (_, index) => index * intervalMs / 1000;
+      lightChordVoices(sortedMidis, startTime, endTime, onset);
       sortedMidis.forEach((midi, index) => {
-        const noteStartTime = startTime + (index * intervalMs / 1000);
+        const noteStartTime = startTime + onset(midi, index);
         // Keep the staggered attacks, then release all chord tones together.
         play(midi, endTime - noteStartTime, 0.28 * voiceScale, noteStartTime, 'chord');
       });
@@ -2265,7 +2307,7 @@ https://github.com/nodeca/pako/blob/main/LICENSE
     playChordBtn.addEventListener('click', () => {
       if (formPractice()) {
         if (practiceVariant === 'dictionary') chordPicker();
-        else playChord(game.chordMidiNotes);
+        else playChord(game.chordMidiNotes, true);
       } else runPlayback(playChordArpeggio);
     });
 
@@ -2309,6 +2351,8 @@ https://github.com/nodeca/pako/blob/main/LICENSE
     const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
     
     function clearBoardMarks() {
+      clearChordLights();
+      document.querySelector('.board-track').style.removeProperty('zoom');
       playChordBtn.disabled = true;
       positions.forEach(position => position.cell.classList.remove('selected', 'correct', 'wrong', 'playing', 'playing-correct', 'playing-wrong', 'computer-first', 'count-in-flash'));
       if (rootMarkerGroup) {
@@ -2448,6 +2492,15 @@ https://github.com/nodeca/pako/blob/main/LICENSE
           const e = (root + 8) % 12, a = (root + 3) % 12;
           shift = Math.min(e, a);
           pattern = e <= a ? (def.name ? '022000' : '022100') : (def.name ? 'x02210' : 'x02220');
+        }
+        if (def.name === 'dim' || def.name === 'm7♭5') {
+          // Movable shapes in low-to-high string order. Use the lowest position.
+          const shapes = def.name === 'dim'
+            ? ['0120xx', 'x0121x', 'xx0131']  // 1, ♭5, 8, ♭10
+            : ['0100xx', 'x0101x', 'xx0111']; // 1, ♭5, ♭7, ♭10
+          const shifts = [4, 9, 2].map(openRoot => (root - openRoot + 12) % 12);
+          shift = Math.min(...shifts);
+          pattern = shapes[shifts.indexOf(shift)];
         }
         if (!pattern) return normal;
         return [...pattern].flatMap((digit, i) => {
@@ -3457,7 +3510,8 @@ function recordPracticeChord(def,sequence,plan){
       targetTitle.textContent = mode !== 'scale' ? questionTitle() : q.displayKey;
       updateDeckCounterDisplay();
       updateStartButton();
-      centerPosition(game.target[0]);
+      if (instrumentMode === 'guitar' && mode === 'chord' && game.guitarChordForm) centerForm();
+      else centerPosition(game.target[0]);
       await playQuestion(mode === 'chord' || mode === 'melody', mode === 'scale');
     }
 
@@ -3653,6 +3707,7 @@ function recordPracticeChord(def,sequence,plan){
       setBoardScroll(boardShell.scrollLeft + offsets[event.key]);
     });
     window.addEventListener('blur', () => {
+      clearChordLights();
       releaseMidiVoices();
       endGesture(); scrollGesture = null;
       stopHeldNote(currentHeldPosition);
@@ -4826,15 +4881,23 @@ function recordPracticeChord(def,sequence,plan){
     updateStartButton();
   }
   function centerForm() {
-    if (!formPractice() || !game.target.length) return;
+    if (instrumentMode !== 'guitar' || game.mode !== 'chord') return;
+    const form = chordFormPositions();
+    if (!form.length) return;
     const track = boardShell.querySelector('.board-track');
     track.style.removeProperty('zoom');
-    const boxes = game.target.map(p => p.cell.getBoundingClientRect());
-    const span = Math.max(...boxes.map(b => b.right)) - Math.min(...boxes.map(b => b.left));
+    const bounds = () => {
+      const boxes = form.map(p => p.cell.getBoundingClientRect());
+      return [Math.min(...boxes.map(b => b.left)), Math.max(...boxes.map(b => b.right))];
+    };
+    let [left,right] = bounds();
     const width = boardShell.clientWidth;
-    if (width && span > width - 8) track.style.zoom = String((width - 8) / span);
-    const centers = game.target.map(p => p.cx);
-    centerPosition({cx:(Math.min(...centers)+Math.max(...centers))/2,cy:game.target[0].cy,fret:99});
+    if (width > 8 && right - left > width - 8) {
+      track.style.zoom = String((width - 8) / (right - left));
+      [left,right] = bounds();
+    }
+    if (form.every(p => p.fret <= 3)) setBoardScroll(0);
+    else setBoardScroll(boardShell.scrollLeft + (left + right - width) / 2 - boardShell.getBoundingClientRect().left);
   }
   window.addEventListener('resize',() => requestAnimationFrame(centerForm));
   async function presentForm(repeat = false) {
@@ -4878,13 +4941,18 @@ function recordPracticeChord(def,sequence,plan){
     setTimeout(() => {
       banner.remove();
       if (generation !== gameGeneration) return;
-      const durationMs = document.hidden ? 0 : playChord(game.chordMidiNotes);
       if (practiceVariant === 'diatonic' && roundStats.total === roundLimit()) {
-        endingDelayTimer = setTimeout(() => {
-          if (generation === gameGeneration) beginGameEnding();
-        }, durationMs);
+        const afterChord = () => {
+          if (generation !== gameGeneration) return;
+          endingDelayTimer = setTimeout(() => {
+            if (generation === gameGeneration) beginGameEnding();
+          }, 1500);
+        };
+        if (document.hidden) afterChord();
+        else playChord(game.chordMidiNotes, false, afterChord);
         return;
       }
+      if (!document.hidden) playChord(game.chordMidiNotes);
       game.phase = 'result'; syncFormControls();
     },1000);
   }
