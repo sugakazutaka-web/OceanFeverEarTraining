@@ -773,6 +773,12 @@ body.endless-mode .coral-cheer .coral-portrait img{left:-37%;}
 .practice-dialog .practice-face{width:132px;height:132px;margin:0 auto;}
 .practice-dialog .practice-choice{display:block;width:100%;margin:12px auto;white-space:pre-line;}
 .practice-dialog .cheer-phrase,#ending-invitation .cheer-phrase{display:inline-block;white-space:nowrap;}
+.form-dialog #form-prompt{white-space:pre-line;}
+.form-dialog .form-options{display:flex;flex-wrap:wrap;gap:5px;margin:8px 0;padding:8px;border:1px solid #44738c;border-radius:10px;}
+.form-dialog button.form-option{width:auto;min-width:42px;min-height:38px;margin:0;padding:5px 8px;font-size:14px;}
+.form-dialog button.form-option[aria-pressed="true"]{background:#ffdc79;color:#352607;}
+.cell.correct.playing-correct rect{fill:#87e39ad9!important;stroke:#cbffcc;stroke-width:3px;}
+.form-success{font-size:clamp(24px,5vw,44px);font-weight:800;}
 .practice-dialog p{font-size:clamp(15px,4vw,20px);line-height:1.7;}
 #practice-speech:focus{outline:none;}
 @media(max-height:500px) and (orientation:landscape){.practice-dialog .practice-face{width:86px;height:86px;}}
@@ -802,6 +808,18 @@ body.endless-mode .coral-cheer .coral-portrait img{left:-37%;}
   white-space:nowrap; overflow-wrap:normal;
 }
 .settings-popup .setting-item label { font-size:12px; }
+@media(min-width:651px) and (orientation:landscape) {
+  #midi-setting {
+    grid-column:1 / -1;
+    display:flex;
+    align-items:center;
+    gap:8px;
+  }
+  .settings-popup #midi-setting label { margin:0!important; }
+  #midi-setting .setting-options { flex:none; }
+  #midi-setting #midi-connect { flex:none; width:max-content; min-width:60px; padding-inline:12px; font-size:14px; white-space:nowrap; }
+  #midi-status { min-width:0; overflow-wrap:anywhere; }
+}
 #label-instrument,#label-q-type,#label-note-count { font-size:12px; }
 .settings-row label,.settings-row select,.settings-popup h3,#open-settings,
 .settings-row:before { font-weight:400; }
@@ -1001,6 +1019,12 @@ body.scale-question #target-title {display:inline;overflow-wrap:normal;}
           <div id="settings-popup" class="settings-popup">
             <h3 id="modal-title-settings">⚙️ 設定</h3>
             
+            <div class="setting-item" id="midi-setting">
+              <label for="midi-connect">MIDI</label>
+              <div class="setting-options"><button type="button" class="setting-opt-btn" id="midi-connect">接続</button></div>
+              <small id="midi-status" role="status"></small>
+            </div>
+
             <!-- English ON / OFF 設定 -->
             <div class="setting-item">
               <label id="label-lang-setting">Language</label>
@@ -1505,8 +1529,10 @@ https://github.com/nodeca/pako/blob/main/LICENSE
     const practiceRoundTypes=new Set(),practiceUsedTypes=new Set();
     let practiceLastName=null,practiceLastShape=null,practiceLastType=null,practiceSameTypeCount=0;
     function practiceMode(){return sessionMode==='practice';}
+    function formPractice(){return practiceMode() && (practiceVariant==='diatonic' || practiceVariant==='dictionary');}
     function leavePracticeMode(){
       if(!practiceMode())return;
+      if (formPractice()) boardShell.querySelector('.board-track').style.removeProperty('zoom');
       sessionMode='normal';
       if(practiceSavedSettings){questionTypeSelect.value=practiceSavedSettings.type;noteCountSelect.value=practiceSavedSettings.count;practiceSavedSettings=null;}
     }
@@ -1554,7 +1580,7 @@ https://github.com/nodeca/pako/blob/main/LICENSE
       if(sessionMode==='endless') return ['easy','hard','all'][endlessProgress.level];
       return appSettings.melodyJazz==='on'?'jazz':difficulty().hard?'hard':'easy';
     }
-    function roundLimit(){return practiceMode()?(practiceVariant==='c'?19:practiceVariant==='scale'?21:26):sessionMode==='mxl'?originalState.queue.length:sessionMode==='mix'?15:sessionMode==='normal'?30:100;}
+    function roundLimit(){if(formPractice())return practiceVariant==='diatonic'?7:Infinity;return practiceMode()?(practiceVariant==='c'?19:practiceVariant==='scale'?21:26):sessionMode==='mxl'?originalState.queue.length:sessionMode==='mix'?15:sessionMode==='normal'?30:100;}
     function playbackSpeedFactor(){
       if(sessionMode==='mxl')return 1;
       if(sessionMode==='mix')return mixLevel===2?(questionTypeSelect.value==='scale'?.25:.5):(appSettings.speed==='fast'?.5:1);
@@ -1655,6 +1681,11 @@ https://github.com/nodeca/pako/blob/main/LICENSE
     const usedScaleShapes = new Set();
 
     function updateStartButton() {
+      if (formPractice()) {
+        startButton.classList.remove('undo-note');
+        startButton.textContent = practiceVariant === 'diatonic' && roundStats.total > 0 ? formText('次の問題','Next question') : t('startBtn');
+        return;
+      }
       const answering=game.phase==='guess';
       startButton.textContent=answering?t('undoBtn'):t('startBtn');
       startButton.classList.toggle('undo-note',answering);
@@ -2224,7 +2255,12 @@ https://github.com/nodeca/pako/blob/main/LICENSE
       instrumentSelect.disabled = questionTypeSelect.disabled = noteCountSelect.disabled = false;
     }
 
-    playChordBtn.addEventListener('click', () => runPlayback(playChordArpeggio));
+    playChordBtn.addEventListener('click', () => {
+      if (formPractice()) {
+        if (practiceVariant === 'dictionary') chordPicker();
+        else playChord(game.chordMidiNotes);
+      } else runPlayback(playChordArpeggio);
+    });
 
     let lastPlayingCell = null;
     let playingTimeoutId = null;
@@ -2384,6 +2420,67 @@ https://github.com/nodeca/pako/blob/main/LICENSE
       const result = forms.map(form => form.notes);
       guitarFormCache.set(key, result);
       return result;
+    }
+
+    // One representative per chord. Prefer familiar open shapes, then movable
+    // E/A major and minor shapes; use the game's ranked voicings for other types.
+    function practiceVoicing(root, def, bass = root, span = 3) {
+      const normal = guitarChordForms(root, def.intervals)[0];
+      if (bass === root) {
+        const open = {
+          '0:':'x32010','2:':'xx0232','4:':'022100','7:':'320003','9:':'x02220',
+          '2:m':'xx0231','4:m':'022000','9:m':'x02210',
+          '0:7':'x32310','2:7':'xx0212','4:7':'020100','7:7':'320001','9:7':'x02020',
+          '0:maj7':'x32000','2:maj7':'xx0222','9:maj7':'x02120',
+          '2:m7':'xx0211','4:m7':'020000','9:m7':'x02010'
+        };
+        let pattern = open[root + ':' + def.name];
+        let shift = 0;
+        if (!pattern && (def.name === '' || def.name === 'm')) {
+          const e = (root + 8) % 12, a = (root + 3) % 12;
+          shift = Math.min(e, a);
+          pattern = e <= a ? (def.name ? '022000' : '022100') : (def.name ? 'x02210' : 'x02220');
+        }
+        if (!pattern) return normal;
+        return [...pattern].flatMap((digit, i) => {
+          if (digit === 'x') return [];
+          const stringIndex = 5 - i, fret = Number(digit) + shift;
+          return [{stringIndex, fret, midi:instruments.guitar.tuning[stringIndex] + fret}];
+        });
+      }
+      // Search from string 6 towards string 1. The first sounding string must
+      // carry the requested bass and no higher string may sound below it.
+      const pcs = def.intervals.map(n => (root + n) % 12);
+      const upperNotes = new Set(pcs);
+      let best, bestScore = Infinity;
+      for (let anchor = 1; anchor <= frets - span; anchor++) {
+        function visit(stringIndex, notes, lowest) {
+          if (stringIndex < 0) {
+            if (notes.length < 3) return;
+            const missing = pcs.filter(pc => !notes.some(n => n.midi % 12 === pc));
+            // The perfect fifth is optional in a dense slash voicing.
+            if (missing.some(pc => pc !== (root + 7) % 12)) return;
+            const fingers = guitarFingerCount(notes);
+            if (fingers > 4) return;
+            const high = Math.max(...notes.map(n => n.fret));
+            const gaps = notes[0].stringIndex - notes.at(-1).stringIndex + 1 - notes.length;
+            const score = missing.length * 1000 + high * 5 + fingers * 2 + gaps * 3 - notes.length;
+            if (score < bestScore) { bestScore = score; best = notes.slice(); }
+            return;
+          }
+          visit(stringIndex - 1, notes, lowest);
+          const tuning = instruments.guitar.tuning[stringIndex];
+          for (let fret = anchor === 1 ? 0 : anchor; fret <= anchor + span; fret++) {
+            const midi = tuning + fret;
+            if (!notes.length ? midi % 12 !== bass : midi <= lowest || !upperNotes.has(midi % 12)) continue;
+            notes.push({stringIndex, fret, midi});
+            visit(stringIndex - 1, notes, lowest ?? midi);
+            notes.pop();
+          }
+        }
+        visit(5, [], null);
+      }
+      return best || (span === 3 ? practiceVoicing(root, def, bass, 4) : null);
     }
 
     function guitarFormPositions(form) {
@@ -2981,6 +3078,7 @@ function recordPracticeChord(def,sequence,plan){
       await unlockAudio();
       if(generation!==gameGeneration) return;
       activeVoices.forEach(stop => stop());
+      releaseMidiVoices();
       const previousPhase = game.phase;
       game.phase = 'playing';
       startButton.disabled = true;
@@ -3141,11 +3239,106 @@ function recordPracticeChord(def,sequence,plan){
       replayButton.disabled = false;
     }
 
+    const midiButton = document.getElementById('midi-connect');
+    const midiStatus = document.getElementById('midi-status');
+    let midiAccess = null;
+    let midiError = '';
+    let midiPending = false;
+
+    function updateMidiStatus() {
+      const en = appSettings.lang === 'on';
+      midiButton.textContent = midiAccess ? (en ? 'Disconnect' : '解除') : (en ? 'Connect' : '接続');
+      const names = midiAccess ? Array.from(midiAccess.inputs.values(), port => port.name || 'MIDI') : [];
+      const messages = {
+        unsupported: en ? 'Open the game in Chrome with MIDI access available.' : 'MIDIを利用できるChromeで開いてください。',
+        denied: en ? 'Allow MIDI access in the browser, then retry.' : 'ブラウザでMIDIの使用を許可して、再度接続してください。',
+        range: en ? 'Note outside the fretboard range.' : '指板の音域外です。鍵盤のオクターブを確認してください。',
+      };
+      midiStatus.textContent = messages[midiError] || (midiAccess ? names.join(', ') || (en ? 'Waiting for keyboard…' : '鍵盤の接続待ち…') : '');
+    }
+
+    const midiVoices = new Map();
+
+    function releaseMidiVoices(portId) {
+      for (const [key, voice] of midiVoices) {
+        if (portId !== undefined && voice.portId !== portId) continue;
+        voice.stop();
+        midiVoices.delete(key);
+      }
+    }
+
+    function receiveMidiInput({ currentTarget, data }) {
+      const [status, pitch, velocity] = data;
+      const type = status & 0xf0;
+      if (type !== 0x90 && type !== 0x80) return;
+      const portId = currentTarget.id;
+      const key = JSON.stringify([portId, status & 15, pitch]);
+      const previous = midiVoices.get(key);
+      if (previous) {
+        previous.stop();
+        midiVoices.delete(key);
+      }
+      if (type === 0x80 || !velocity || document.hidden || game.phase === 'playing') return;
+      if (formPractice() && (formDialog.open || game.phase === 'reward' || game.phase === 'complete')) return;
+      if (game.phase !== 'guess') {
+        midiVoices.set(key, { portId, stop: play(pitch, null) });
+        return;
+      }
+      const position = (formPractice() && game.target.find(p => p.midi === pitch && !game.answers.includes(p))) || positions.find(pos => pos.midi === pitch);
+      if (!position) {
+        midiError = 'range';
+        updateMidiStatus();
+        return;
+      }
+      if (midiError) { midiError = ''; updateMidiStatus(); }
+      midiVoices.set(key, { portId, stop: play(pitch, null) });
+      choose(position);
+    }
+
+    function syncMidiInputs(event) {
+      if (event?.port.type === 'input' && event.port.state === 'disconnected') {
+        releaseMidiVoices(event.port.id);
+        event.port.onmidimessage = null;
+      }
+      for (const port of midiAccess.inputs.values()) port.onmidimessage = receiveMidiInput;
+      midiError = '';
+      updateMidiStatus();
+    }
+
+    midiButton.addEventListener('click', async () => {
+      if (midiPending) return;
+      midiError = '';
+      if (midiAccess) {
+        releaseMidiVoices();
+        midiAccess.onstatechange = null;
+        for (const port of midiAccess.inputs.values()) port.onmidimessage = null;
+        midiAccess = null;
+      } else if (!navigator.requestMIDIAccess) {
+        midiError = 'unsupported';
+      } else {
+        midiPending = true;
+        midiButton.disabled = true;
+        try {
+          ensureAudio();
+          midiAccess = await navigator.requestMIDIAccess();
+          midiAccess.onstatechange = syncMidiInputs;
+          syncMidiInputs();
+        } catch {
+          midiError = 'denied';
+        } finally {
+          midiPending = false;
+          midiButton.disabled = false;
+        }
+      }
+      updateMidiStatus();
+    });
+
     function choose(position) {
       if (game.phase !== 'guess') {
         return;
       }
       
+      if (formPractice()) { chooseFormPosition(position); return; }
       const targetLen = game.target.length;
       if (game.answers.length >= targetLen) return;
 
@@ -3206,6 +3399,7 @@ function recordPracticeChord(def,sequence,plan){
     }
 
     async function startGame() {
+      if (formPractice()) return presentForm();
       if(game.phase==='guess'){undoAnswer();return;}
       if(roundStats.total>=roundLimit())return;
       if(sessionMode==='mix'){
@@ -3262,6 +3456,7 @@ function recordPracticeChord(def,sequence,plan){
     startButton.addEventListener('click', () => runPlayback(startGame));
 
     replayButton.addEventListener('click', () => runPlayback(async () => {
+      if (formPractice()) return reviewForm();
       if (game.phase === 'guess') {
         game.answers = [];
         positions.forEach(p => p.cell.classList.remove('selected'));
@@ -3440,12 +3635,14 @@ function recordPracticeChord(def,sequence,plan){
       setBoardScroll(boardShell.scrollLeft + offsets[event.key]);
     });
     window.addEventListener('blur', () => {
+      releaseMidiVoices();
       endGesture(); scrollGesture = null;
       stopHeldNote(currentHeldPosition);
       activeVoices.forEach(stop => stop());
     });
     document.addEventListener('visibilitychange', () => {
       if (document.hidden) {
+        releaseMidiVoices();
         endGesture(); scrollGesture = null;
         stopHeldNote(currentHeldPosition);
         activeVoices.forEach(stop => stop());
@@ -3511,6 +3708,7 @@ function recordPracticeChord(def,sequence,plan){
     }
     const label=document.createElement('span'); label.className='streak-label';
     label.textContent=`${roundStats.total}/${roundLimit()} ${specialMode()||practiceMode()?'🐠':'⭐️'}${starCount}`;
+    if (formPractice() && practiceVariant === 'dictionary') label.textContent = '🐠 ' + roundStats.correct;
     deckCounter.replaceChildren(stars,label);
     if (!state.hard) oniCompleted[questionTypeSelect.value]=false;
     syncResidentMascot();
@@ -3542,7 +3740,7 @@ function recordPracticeChord(def,sequence,plan){
   }
   function syncArcadeUI() {
     const sessionName = sessionMode === 'practice'
-      ? (practiceVariant === 'c' ? 'Interval practice' : practiceVariant === 'scale' ? 'Scale practice' : 'Chord practice')
+      ? (formPractice() ? 'Guitar chord practice' : practiceVariant === 'c' ? 'Interval practice' : practiceVariant === 'scale' ? 'Scale practice' : 'Chord practice')
       : ({normal:'Normal',endless:'Marathon',mix:'Mix',mxl:'mxl'}[sessionMode] || 'Normal');
     document.querySelector('.top-controls').dataset.sessionName = sessionName;
     refreshExtraUI();
@@ -4191,7 +4389,8 @@ function recordPracticeChord(def,sequence,plan){
     if(!endingActive || !practiceMode())return;
     const variant=practiceVariant;
     returnToGameStart();
-    startPractice(variant);
+    if (variant === 'diatonic') chooseFormKey();
+    else startPractice(variant);
   });
 
 
@@ -4451,6 +4650,235 @@ function recordPracticeChord(def,sequence,plan){
   const practiceCButton=document.createElement('button'),practiceAllButton=document.createElement('button'),practiceScaleButton=document.createElement('button'),practiceBack=document.createElement('button');
   for(const button of [practiceCButton,practiceAllButton,practiceScaleButton,practiceBack]){button.type='button';button.className='practice-choice';}
   practiceDialog.append(practicePortrait,practiceSpeech,practiceCButton,practiceAllButton,practiceScaleButton,practiceBack);document.body.append(practiceDialog);
+  const formDialog = document.createElement('dialog');
+  formDialog.className = 'coral-welcome practice-dialog form-dialog';
+  formDialog.setAttribute('aria-labelledby','form-prompt');
+  const formPrompt = document.createElement('p');
+  formPrompt.id = 'form-prompt';
+  formPrompt.tabIndex = -1;
+  const formOptions = document.createElement('div');
+  formDialog.append(practicePortrait.cloneNode(true), formPrompt, formOptions);
+  document.body.append(formDialog);
+  const formEntry = document.createElement('button');
+  formEntry.type = 'button';
+  formEntry.className = 'practice-choice';
+  practiceBack.before(formEntry);
+  const formDefinitions = [...basicChordDefinitions, ...tensionChordDefinitions];
+  const majorKeys = ['C','D♭','D','E♭','E','F','F♯','G','A♭','A','B♭','B'];
+  const degreeOffsets = [0,2,4,5,7,9,11];
+  const minorKeys = ['C','C♯','D','E♭','E','F','F♯','G','G♯','A','B♭','B'];
+  const diatonicModes = {
+    major: {keys:majorKeys, steps:degreeOffsets, triads:['','m','m','','','m','dim'],
+      sevenths:['maj7','m7','m7','maj7','7','m7','m7♭5']},
+    minor: {keys:minorKeys, steps:[0,2,3,5,7,8,10], triads:['m','dim','','m','','',''],
+      sevenths:['m7','m7♭5','maj7','m7','7','maj7','7']}
+  };
+  let formKey = 0, formTonality = 'major', formSize = 'triads';
+  let dictionaryChord = {root:0,type:0,bass:null};
+  let formBack;
+  function formText(ja,en) { return appSettings.lang === 'on' ? en : ja; }
+  function formButton(parent, label, action, className = 'practice-choice') {
+    const button = document.createElement('button');
+    button.type = 'button'; button.className = className; button.textContent = label;
+    button.addEventListener('click',action); parent.append(button);
+    return button;
+  }
+  function formScreen(title, back, portrait = true) {
+    formBack = back;
+    formOptions.replaceChildren();
+    formDialog.firstElementChild.hidden = !portrait;
+    formPrompt.textContent = title;
+    showPopupFromTop(formDialog,formPrompt);
+  }
+  formDialog.addEventListener('cancel', e => { e.preventDefault(); formBack(); });
+  function returnToPracticeMenu() {
+    formDialog.close(); updatePracticeText(); showPopupFromTop(practiceDialog,practiceSpeech);
+  }
+  function formMenu() {
+    practiceDialog.close(); welcomeDialog.close();
+    formScreen(formText('練習する課題を選んでね♪','Choose what to practice♪'),returnToPracticeMenu);
+    formButton(formOptions, formText('ダイアトニック・コード','Diatonic chords'), chooseFormKey);
+    formButton(formOptions, formText('すべてのコード','All chords'), () => {
+      formScreen(formText('［コード選択］でコードを選んで練習します。\n終わるときは［リセット］を押してね。','Use Select chord to choose a chord to practice.\nPress Reset when you are finished.'),formMenu);
+      formButton(formOptions,'OK', () => {
+        dictionaryChord = {root:0,type:0,bass:null};
+        enterFormPractice('dictionary');
+      });
+    });
+    formButton(formOptions,formText('戻る','Back'),returnToPracticeMenu);
+  }
+  function formGroup(label) {
+    const group = document.createElement('fieldset');
+    group.className = 'form-options';
+    const legend = document.createElement('legend');
+    legend.textContent = label;
+    group.append(legend); formOptions.append(group);
+    return group;
+  }
+  function chooseFormKey() {
+    welcomeDialog.close();
+    formScreen(formText('練習するキーを選んでね♪','Choose a key to practice♪'),formMenu);
+    let size = formSize;
+    const sizes = formGroup(formText('和音の種類','Chord size'));
+    for (const [value,label] of [['triads',formText('3和音','Triads')],['sevenths',formText('4和音','Seventh chords')]]) {
+      const button = formButton(sizes,label,() => {
+        size = value;
+        for (const other of sizes.querySelectorAll('button')) other.setAttribute('aria-pressed',String(other === button));
+      },'form-option');
+      button.setAttribute('aria-pressed',String(value === size));
+    }
+    for (const [tonality,mode] of Object.entries(diatonicModes)) {
+      const minor = tonality === 'minor';
+      const group = formGroup(minor ? formText('マイナー・キー','Minor keys') : formText('メジャー・キー','Major keys'));
+      mode.keys.forEach((key,i) => formButton(group,key + (minor ? 'm' : ''),() => {
+        formKey = i; formTonality = tonality; formSize = size;
+        enterFormPractice('diatonic');
+      },'form-option'));
+    }
+    formButton(formOptions,formText('戻る','Back'),formMenu);
+  }
+  function chordPicker() {
+    const draft = {...dictionaryChord};
+    formScreen(formText('コード選択','Select chord'),() => formDialog.close(),false);
+    function choices(title, labels, field, values) {
+      const group = formGroup(title);
+      labels.forEach((label,i) => {
+        const value = values ? values[i] : i;
+        const b = formButton(group,label,() => {
+          draft[field] = value;
+          for (const other of group.querySelectorAll('button')) other.setAttribute('aria-pressed',String(other === b));
+          updateName();
+        },'form-option');
+        b.setAttribute('aria-pressed',String(draft[field] === value));
+      });
+    }
+    function updateName() { formPrompt.textContent = formText('コード選択','Select chord') + ' · ' + dictionaryName(draft); }
+    choices(formText('ルート音','Root'),majorKeys,'root');
+    choices(formText('コードタイプ','Chord type'),formDefinitions.map(d => d.name || formText('メジャー','Major')),'type');
+    choices(formText('／ ベース音','/ Bass note'),[formText('指定なし','None'),...majorKeys],'bass',[null,...majorKeys.keys()]);
+    updateName();
+    formButton(formOptions,'OK',() => {
+      dictionaryChord = draft; ++gameGeneration;
+      clearArcade(); releaseMidiVoices(); activeVoices.forEach(stop=>stop());
+      clearBoardMarks(); game = {...game,phase:'idle',answers:[],target:[],chordMidiNotes:[]};
+      targetTitle.textContent = dictionaryName(draft);
+      formDialog.close(); setStatus(null,t('initialMsg')); syncFormControls();
+    });
+    formButton(formOptions,formText('キャンセル','Cancel'),() => formDialog.close());
+  }
+  function dictionaryName(c) {
+    return majorKeys[c.root] + formDefinitions[c.type].name + (c.bass === null ? '' : '/' + majorKeys[c.bass]);
+  }
+  function enterFormPractice(variant) {
+    formDialog.close();
+    if (instrumentMode !== 'guitar') {
+      instrumentSelect.value = 'guitar';
+      instrumentSelect.dispatchEvent(new Event('change'));
+    }
+    startPractice(variant);
+    if (variant === 'dictionary') targetTitle.textContent = dictionaryName(dictionaryChord);
+    syncFormControls();
+  }
+  formEntry.addEventListener('click',formMenu);
+
+  function formSpec() {
+    if (practiceVariant === 'dictionary') {
+      const c = dictionaryChord;
+      return {root:c.root,def:formDefinitions[c.type],bass:c.bass ?? c.root,name:dictionaryName(c)};
+    }
+    const degree = roundStats.total;
+    const mode = diatonicModes[formTonality];
+    const root = (formKey + mode.steps[degree]) % 12;
+    const letters = 'CDEFGAB';
+    const letter = (letters.indexOf(mode.keys[formKey][0]) + degree) % 7;
+    const accidental = (root - degreeOffsets[letter] + 12) % 12;
+    const def = basicChordDefinitions.find(chord => chord.name === mode[formSize][degree]);
+    const name = letters[letter] + (accidental === 1 ? '♯' : accidental === 11 ? '♭' : '') + def.name;
+    return {root,def,bass:root,name};
+  }
+  function syncFormControls() {
+    const busy = game.phase === 'playing' || game.phase === 'reward' || game.phase === 'complete';
+    startButton.disabled = busy || game.phase === 'guess' || (practiceVariant === 'diatonic' && roundStats.total === 7);
+    replayButton.disabled = busy || game.phase === 'idle';
+    replayButton.textContent = game.phase === 'result' ? t('viewResultBtn') : t('replayBtn');
+    playChordBtn.disabled = busy || (practiceVariant !== 'dictionary' && game.phase === 'idle');
+    instrumentSelect.disabled = true;
+    updateStartButton();
+  }
+  function centerForm() {
+    if (!formPractice() || !game.target.length) return;
+    const track = boardShell.querySelector('.board-track');
+    track.style.removeProperty('zoom');
+    const boxes = game.target.map(p => p.cell.getBoundingClientRect());
+    const span = Math.max(...boxes.map(b => b.right)) - Math.min(...boxes.map(b => b.left));
+    const width = boardShell.clientWidth;
+    if (width && span > width - 8) track.style.zoom = String((width - 8) / span);
+    const centers = game.target.map(p => p.cx);
+    centerPosition({cx:(Math.min(...centers)+Math.max(...centers))/2,cy:game.target[0].cy,fret:99});
+  }
+  window.addEventListener('resize',() => requestAnimationFrame(centerForm));
+  async function presentForm(repeat = false) {
+    const generation = gameGeneration;
+    if (!repeat) {
+      if (practiceVariant === 'diatonic' && roundStats.total >= 7) return;
+      const {root,def,bass,name} = formSpec();
+      const notes = practiceVoicing(root,def,bass);
+      const target = guitarFormPositions(notes).sort((a,b)=>b.string.number-a.string.number);
+      clearBoardMarks();
+      game = {mode:'chord',phase:'playing',target,answers:[],titleName:name,displayKey:name,rootPitchIndex:root,chordMidiNotes:target.map(p=>p.midi)};
+    }
+    game.phase = 'playing'; syncFormControls();
+    releaseMidiVoices(); endGesture(); activeVoices.forEach(stop=>stop());
+    await unlockAudio(); if (generation !== gameGeneration) return;
+    targetTitle.textContent = game.titleName;
+    highlightRootNotes(game.rootPitchIndex);
+    game.target.forEach(p => p.cell.classList.add(game.answers.includes(p)?'correct':'computer-first'));
+    centerForm(); setStatus(null,t('chordPlaying')); playChord(game.chordMidiNotes);
+    await wait(1200 * playbackSpeedFactor());
+    if (generation !== gameGeneration) return;
+    game.phase = 'guess'; formProgress(); syncFormControls();
+  }
+  function formProgress() {
+    setStatus(null,'');
+    statusMessage.textContent = formText('光っているフレットを押してね','Play the highlighted frets') + '  ' + game.answers.length + '/' + game.target.length;
+  }
+  function chooseFormPosition(p) {
+    if (!game.target.includes(p) || game.answers.includes(p)) return;
+    game.answers.push(p); p.cell.classList.remove('computer-first'); p.cell.classList.add('correct');
+    if (game.answers.length < game.target.length) { formProgress(); return; }
+    game.phase = 'reward'; recordResult(true); syncFormControls();
+    setStatus(null,t('correctMsg'),'correct');
+    const banner = document.createElement('div'); banner.className = 'arcade-banner form-success';
+    banner.textContent = formText('正解！','Correct!'); banner.setAttribute('role','status');
+    arcadeLayer.append(banner);
+    const generation = gameGeneration;
+    setTimeout(() => {
+      banner.remove();
+      if (generation !== gameGeneration) return;
+      if (!document.hidden) playChord(game.chordMidiNotes);
+      game.phase = 'result'; syncFormControls();
+      if (practiceVariant === 'diatonic' && roundStats.total === 7) {
+        endingDelayTimer = setTimeout(beginGameEnding,5000);
+      }
+    },1000);
+  }
+  async function reviewForm() {
+    if (game.phase === 'guess') return presentForm(true);
+    if (game.phase !== 'result') return;
+    const generation = gameGeneration;
+    clearTimeout(endingDelayTimer);
+    game.phase = 'playing'; syncFormControls(); centerForm();
+    await unlockAudio(); if (generation !== gameGeneration) return;
+    activeVoices.forEach(stop=>stop());
+    for (const p of game.target) {
+      preview(p.cell,p.string,p.fret,false,.52,true,true);
+      await wait(getAdjustedTime(450));
+      if (generation !== gameGeneration) return;
+    }
+    game.phase = 'result'; syncFormControls();
+    if (practiceVariant === 'diatonic' && roundStats.total === 7) endingDelayTimer = setTimeout(beginGameEnding,1000);
+  }
+
   function updatePracticeText(){
     const en=appSettings.lang==='on';
     if(en)practiceHint.textContent='Explore the question types here ↓';
@@ -4461,6 +4889,7 @@ function recordPracticeChord(def,sequence,plan){
     practiceCButton.textContent=en?'Interval practice (in C)\n(19 questions)':'音程の練習（in C）\n（全19問）';
     practiceAllButton.textContent=en?'Chord practice (in C)\n(26 questions)':'コードの練習（in C）\n（全26問）';
     practiceScaleButton.textContent=en?'Scale practice (in C)\n(21 questions)':'スケールの練習（in C）\n（全21問）';
+    formEntry.textContent=formText('ギター・コードの練習','Guitar chord practice');
     practiceBack.textContent=en?'Back':'戻る';
   }
   practiceEntry.addEventListener('click',()=>{updatePracticeText();welcomeDialog.close();showPopupFromTop(practiceDialog,practiceSpeech);});
@@ -4505,7 +4934,7 @@ function recordPracticeChord(def,sequence,plan){
     game={mode:questionTypeSelect.value,phase:'idle',target:[],answers:[],titleName:'',displayKey:'',rootPitchIndex:null,chordMidiNotes:[]};
     clearBoardMarks();updateOriginalInstrumentChoices();updateUIControls();updateStartButton();syncArcadeUI();setStatus(null,t('initialMsg'));
     practiceDialog.close();welcomeDialog.close();
-    showPracticeStage(variant==='c'?false:variant);
+    if (!formPractice()) showPracticeStage(variant==='c'?false:variant);
   }
   practiceCButton.addEventListener('click',()=>startPractice('c'));
   practiceAllButton.addEventListener('click',()=>startPractice('all'));
@@ -4883,10 +5312,16 @@ function refreshExtraUI(){
     if(extraTypeSelect.dataset.mode!=='practice'){extraTypeSelect.replaceChildren(new Option('','chord'));extraTypeSelect.dataset.mode='practice';}
     extraTypeSelect.options[0].textContent=practiceVariant==='scale'?(en?'Scale / in C':'スケール／in C'):practiceVariant==='all'?(en?'Chord tones':'コード構成音'):(en?'Chord / 2 notes':'コード／2音');extraTypeSelect.disabled=true;
   }
+  playChordBtn.textContent = formPractice() && practiceVariant === 'dictionary' ? formText('コード選択','Select chord') : t('playChordBtn');
+  if (formPractice()) {
+    extraTypeSelect.options[0].textContent = practiceVariant === 'dictionary' ? formText('すべてのコード','All chords') : diatonicModes[formTonality].keys[formKey] + (formTonality === 'minor' ? 'm' : '') + ' · ' + (formSize === 'triads' ? formText('3和音','Triads') : formText('4和音','Sevenths'));
+    instrumentSelect.disabled = true;
+  }
   if(custom||mix||practiceMode())noteCountGroup.style.display='none';
   if(practiceMode())firstNoteGroup.style.display='none';
+  updateMidiStatus();
   for(const item of settingsPopup.querySelectorAll('.setting-item')){
-    if(item===originalHalfGroup||item===originalChordGroup)continue;
+    if(item.id==='midi-setting'||item===originalHalfGroup||item===originalChordGroup)continue;
     const sound=!!item.querySelector('#label-sound-setting');
     item.hidden=custom&&!sound;
   }
@@ -4909,6 +5344,7 @@ function refreshExtraUI(){
 }
 async function showModeAnnouncement(phrases,english,duration,tapToDismiss=false){
   const generation=gameGeneration;
+  releaseMidiVoices();
   game.phase='playing';startButton.disabled=replayButton.disabled=true;instrumentSelect.disabled=true;
   const banner=document.createElement('div');banner.className='arcade-banner coral-cheer';banner.style.animationDuration=duration+'ms';
   const portrait=document.createElement('div');portrait.className='coral-portrait';
@@ -5066,6 +5502,7 @@ function originalChordNotes(h){
 async function playOriginalQuestion(){
   const generation=gameGeneration,q=game.originalQuestion;if(!q)return;
   const result=game.phase==='result';
+  releaseMidiVoices();
   game.phase='playing';startButton.disabled=replayButton.disabled=instrumentSelect.disabled=true;
   await unlockAudio();if(generation!==gameGeneration)return;
   activeVoices.forEach(stop=>stop());clearBoardMarks();targetTitle.textContent='';
@@ -5243,10 +5680,12 @@ extraUIReady=true;refreshExtraUI();
 // Fit long translated options while retaining padding and single-line labels.
 {
   const measure = document.createElement('canvas').getContext('2d');
+  // The MIDI button sizes itself to its label. Measuring it again would shrink it on each resize.
+  const fittedButtons = settingsPopup.querySelectorAll('.setting-opt-btn:not(#midi-connect)');
   let pending = false;
   function fitSettingText() {
     pending = false;
-    for (const button of settingsPopup.querySelectorAll('.setting-opt-btn')) {
+    for (const button of fittedButtons) {
       if (!button.clientWidth) continue;
       const style = getComputedStyle(button);
       const available = button.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight) - 4;
@@ -5260,7 +5699,7 @@ extraUIReady=true;refreshExtraUI();
     if (!pending) { pending = true; requestAnimationFrame(fitSettingText); }
   }
   const resize = new ResizeObserver(scheduleSettingText);
-  settingsPopup.querySelectorAll('.setting-opt-btn').forEach(button => resize.observe(button));
+  fittedButtons.forEach(button => resize.observe(button));
   new MutationObserver(scheduleSettingText).observe(settingsPopup, {subtree:true, childList:true, characterData:true});
   window.addEventListener('resize', scheduleSettingText);
   document.fonts.ready.then(scheduleSettingText);
