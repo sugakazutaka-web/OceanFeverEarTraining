@@ -774,8 +774,6 @@ body.endless-mode .coral-cheer .coral-portrait img{left:-37%;}
 .coral-welcome button.practice-entry:hover:not(:disabled){background:#41596c;border-color:#94a5b2;}
 .practice-dialog .practice-face{width:132px;height:132px;margin:0 auto;}
 .practice-dialog .practice-choice{display:block;width:100%;margin:12px auto;white-space:pre-line;}
-.practice-dialog button.guitar-practice-choice{background:#225058;border-color:#72aca8;color:#effffb;}
-.practice-dialog button.guitar-practice-choice:hover:not(:disabled){background:#2d6267;}
 .practice-dialog .cheer-phrase,#ending-invitation .cheer-phrase{display:inline-block;white-space:nowrap;}
 .form-dialog #form-prompt{white-space:pre-line;}
 .form-dialog .form-options{display:flex;flex-wrap:wrap;gap:5px;margin:8px 0;padding:8px;border:1px solid #44738c;border-radius:10px;}
@@ -2225,13 +2223,13 @@ https://github.com/nodeca/pako/blob/main/LICENSE
     }
     function lightChordVoices(notes, startTime, endTime, onset) {
       clearChordLights();
+      if (instrumentMode !== 'guitar' || game.mode !== 'chord') return;
       const owner = game;
       const form = chordFormPositions();
       const remaining = form.slice();
       const cells = notes.map(midi => {
         const index = remaining.findIndex(p => p.midi === midi);
-        const position = index >= 0 ? remaining.splice(index, 1)[0] : positions.find(p => p.midi === midi);
-        return position?.cell;
+        return index >= 0 ? remaining.splice(index, 1)[0].cell : null;
       });
       function paint() {
         const now = audioContext.currentTime;
@@ -4735,7 +4733,7 @@ function recordPracticeChord(def,sequence,plan){
   document.body.append(formDialog);
   const formEntry = document.createElement('button');
   formEntry.type = 'button';
-  formEntry.className = 'practice-choice guitar-practice-choice';
+  formEntry.className = 'practice-choice';
   practiceBack.before(formEntry);
   const formDefinitions = [...basicChordDefinitions, ...tensionChordDefinitions];
   const majorKeys = ['C','D♭','D','E♭','E','F','F♯','G','A♭','A','B♭','B'];
@@ -4982,7 +4980,7 @@ function recordPracticeChord(def,sequence,plan){
     practiceCButton.textContent=en?'Interval practice (in C)\n(19 questions)':'音程の練習（in C）\n（全19問）';
     practiceAllButton.textContent=en?`Chord practice (in C)\n(${allChordTourOrder.length} questions)`:`コードの練習（in C）\n（全${allChordTourOrder.length}問）`;
     practiceScaleButton.textContent=en?'Scale practice (in C)\n(21 questions)':'スケールの練習（in C）\n（全21問）';
-    formEntry.textContent=formText('ギター・コードの練習','Guitar chord practice');
+    formEntry.textContent=formText('ギター・コードの練習\n（コードの押さえ方）','Guitar chord practice\n(Chord fingerings)');
     practiceBack.textContent=en?'Back':'戻る';
   }
   practiceEntry.addEventListener('click',()=>{updatePracticeText();welcomeDialog.close();showPopupFromTop(practiceDialog,practiceSpeech);});
