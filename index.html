@@ -1038,7 +1038,10 @@ body.scale-question #target-title {display:inline;overflow-wrap:normal;}
 .manta-board .cell.manta-first rect{fill:#ffc45b99;stroke:#ffe08e;stroke-width:2}
 .manta-prompt{border:1px solid #8de2f1;border-radius:16px;background:#102445;color:#fff;max-width:min(88vw,30em);padding:16px 24px;text-align:center}
 .manta-prompt p{margin:0;font-weight:700}
-.manta-prompt button{margin-top:14px}.manta-prompt button[hidden]{display:none!important}
+.manta-prompt:has(button:not([hidden])) p{font-weight:400}
+.manta-prompt button{margin-top:12px;min-height:0;height:auto;width:auto;min-width:0;padding:.28em 1em;font-size:1rem;line-height:1.3}
+.manta-board #fretboard .cell.manta-correct rect{fill:#4cdb8db8!important;stroke:#9effbd!important;stroke-width:2}
+.manta-board #fretboard .cell.manta-error rect{fill:#f85858c9!important;stroke:#ffb2a9!important;stroke-width:2}.manta-prompt button[hidden]{display:none!important}
 @media(min-width:651px) and (orientation:landscape){
   .manta-board .top-controls{grid-template-rows:minmax(118px,1fr) 56px auto}
   .manta-board .top-controls .chord-row{grid-row:1;height:100%;min-height:0}
@@ -2076,7 +2079,7 @@ https://github.com/nodeca/pako/blob/main/LICENSE
         activeVoices.delete(stop); queueAudioIdle();
         onEnded?.();
       };
-      const stop = () => {
+      const stop = (fade = .055) => {
         if (stopped || remaining === 0) return;
         stopped = true;
         const at = ctx.currentTime;
@@ -2085,8 +2088,8 @@ https://github.com/nodeca/pako/blob/main/LICENSE
         const gateLevel = volume * .21 * (at <= gateStart ? 1 : Math.max(0, (now + duration - at) / releaseDuration));
         release.gain.cancelScheduledValues(at);
         release.gain.setValueAtTime(gateLevel, at);
-        release.gain.linearRampToValueAtTime(0, at + .055);
-        sources.forEach(source => { try { source.stop(at + .065); } catch (_) {} });
+        release.gain.linearRampToValueAtTime(0, at + fade);
+        sources.forEach(source => { try { source.stop(at + fade + .01); } catch (_) {} });
       };
       activeVoices.add(stop);
       cleanGuitarWaves.forEach((wave, index) => {
@@ -3442,7 +3445,7 @@ function recordPracticeChord(def,sequence,plan){
     });
 
     function choose(position) {
-      if(manta){mantaInput(position.midi);return;}
+      if(manta){mantaInput(position.midi,position);return;}
       if (game.phase !== 'guess') {
         return;
       }
@@ -5247,16 +5250,26 @@ function recordPracticeChord(def,sequence,plan){
   mantaPopup.append(mantaOK);
   mantaOK.addEventListener('click',()=>{mantaOK.hidden=true;mantaPopup.close();mantaBattle();});
 
-  function mantaSilence() {
+  function mantaSilence(letNotesFinish=false) {
     if(!manta)return;
     clearInterval(manta.clock);clearTimeout(manta.demoTimer);clearTimeout(manta.resultTimer);
     manta.epoch++;
-    for(const stop of manta.voices.keys()) stop();
+    if(!letNotesFinish)for(const stop of manta.voices.keys()) stop();
     manta.voices.clear();
     if(mantaPopup.open)mantaPopup.close();
   }
   function mantaTrack(stop,end) { manta.voices.set(stop,end); }
+  function mantaReleaseAnswer(){
+    // Retain the original attack and fade the same plucked string through the scene change.
+    currentHeldPosition?.stopHeld?.(.72);
+    for(const voice of midiVoices.values())voice.stop(.72);
+    endGesture();stopHeldNote(currentHeldPosition);releaseMidiVoices();
+  }
+  function mantaClearAnswers(){
+    positions.forEach(p=>p.cell.classList.remove('manta-correct','manta-error'));
+  }
   function mantaLeaveBoard(){
+    mantaClearAnswers();
     document.body.classList.remove('manta-board');
     positions.forEach(p=>p.cell.classList.remove('manta-hint','manta-first'));
     updateBoardViewport(); updateScrollAffordance();
@@ -5368,7 +5381,7 @@ function recordPracticeChord(def,sequence,plan){
     positions.forEach(p=>p.cell.classList.remove('manta-hint','manta-first'));
     if(echo) mantaPoint(notes[manta.cursor])?.cell.classList.add('manta-first');
     else if(manta.stage<2) mantaScales[manta.stage].forEach(n=>mantaPoint(n)?.cell.classList.add('manta-hint'));
-    else if(manta.phase!=='intro'&&manta.phase!=='ready')mantaPoint(notes[0])?.cell.classList.add('manta-first');
+    else if(notes&&manta.phase!=='intro'&&manta.phase!=='ready')mantaPoint(notes[0])?.cell.classList.add('manta-first');
     mantaViewport();
     mantaAsk.hidden=echo;mantaAsk.disabled=manta.phase!=='ready';
     mantaReplay.disabled=manta.phase!=='answer';
@@ -5385,11 +5398,13 @@ function recordPracticeChord(def,sequence,plan){
     if(repeat && start>=manta.deadline)return;
     const notes=manta.deck[manta.index],step=manta.stage<2?mantaBeat:mantaBeat/2;
     manta.phase='listen';manta.cursor=0;
+    manta.clearAnswersAt=start;
     if(!repeat)manta.deadline=start+4*mantaBar;
     manta.answerAt=start+notes.length*step;
     mantaKeyboard(notes,start,step);mantaDraw();
   }
   function mantaPump(){
+    if(manta?.phase==='lost'||(manta?.phase==='finished'&&manta.stage===3))return;
     if(manta?.mode!=='battle'||document.hidden)return;
     const now=audioContext.currentTime, sixteenth=mantaBeat/4;
     for(const [stop,end] of manta.voices)if(end<now)manta.voices.delete(stop);
@@ -5401,25 +5416,17 @@ function recordPracticeChord(def,sequence,plan){
     if(manta.phase==='intro'&&now-manta.stageStart>=2){
       if(mantaPopup.open)mantaPopup.close();manta.phase='ready';mantaDraw();
     }
-    if(manta.deadline&&now>=manta.deadline){mantaResult(false);return;}
+    if(manta.phase!=='mistake'&&manta.deadline&&now>=manta.deadline){mantaResult(false);return;}
+    if(manta.clearAnswersAt!=null&&now>=manta.clearAnswersAt){mantaClearAnswers();manta.clearAnswersAt=null;}
     if(manta.phase==='listen'&&now>=manta.answerAt){manta.phase='answer';mantaDraw();}
     if(manta.phase==='answer'&&mantaNextBar(now)>=manta.deadline)mantaReplay.disabled=true;
-  }
-  function mantaBuzz(){
-    if(appSettings.sound!=='exists')return;
-    const ctx=ensureAudio(),at=ctx.currentTime,osc=ctx.createOscillator(),gain=ctx.createGain();
-    osc.type='square';osc.frequency.setValueAtTime(105,at);osc.frequency.linearRampToValueAtTime(82,at+.12);
-    gain.gain.setValueAtTime(.0001,at);gain.gain.linearRampToValueAtTime(.035,at+.008);
-    gain.gain.exponentialRampToValueAtTime(.0001,at+.14);
-    osc.connect(gain).connect(ctx.destination);
-    osc.onended=()=>{osc.disconnect();gain.disconnect();};osc.start(at);osc.stop(at+.15);
   }
   function mantaEffect(kind){
     const previous=celebrationKind;celebrationKind=kind;
     try{playJudgmentSound(kind!=='end');}finally{celebrationKind=previous;}
   }
   function mantaResult(won){
-    mantaSilence();endGesture();releaseMidiVoices();stopHeldNote(currentHeldPosition);
+    mantaSilence(won);mantaReleaseAnswer();
     mantaLeaveBoard();mantaEffect(won?'hot':'end');
     if(won){mantaDialogue('friend',0);return;}
     mantaScene('loss',['レイ「私をバンドに誘おうなんて、100年早いわ！」','Rei: “You’re a hundred years too early to invite me to your band!”']);
@@ -5428,11 +5435,11 @@ function recordPracticeChord(def,sequence,plan){
   function mantaEchoBoard(){
     mantaBoard('echo');manta.cursor=0;manta.phase='answer';mantaDraw();
   }
-  function mantaInput(pitch){
+  function mantaInput(pitch,position){
     if(manta.mode==='echo'){
       if(manta.phase!=='answer'||pitch!==mantaEcho[manta.cursor])return;
       if(++manta.cursor===mantaEcho.length){
-        mantaSilence();mantaLeaveBoard();endGesture();stopHeldNote(currentHeldPosition);releaseMidiVoices();
+        mantaSilence(true);mantaReleaseAnswer();mantaLeaveBoard();
         mantaScene('duet',['レイ「うん、いいね。ちょっとセッションしましょう。」','Rei: “Yes, that sounds good. Let’s play together.”']);
         mantaChoice('演奏を始める','Start playing',mantaDuet,true);return;
       }
@@ -5442,28 +5449,42 @@ function recordPracticeChord(def,sequence,plan){
     mantaPump();
     if(manta.mode!=='battle'||manta.phase!=='answer')return;
     const notes=manta.deck[manta.index];
+    const cell=(position||mantaPoint(pitch))?.cell;
     if(pitch!==notes[manta.cursor]){
       manta.marks+='❌';manta.cursor=0;
-      mantaBuzz();mantaDraw();
-      if(++manta.misses===3){
-        mantaSilence();manta.phase='lost';manta.deadline=0;mantaDraw();
-        manta.resultTimer=setTimeout(()=>mantaResult(false),160);
-      }
+      cell?.classList.add('manta-error');
+      const lost=++manta.misses===3;
+      manta.phase=lost?'lost':'mistake';
+      if(lost){mantaSilence();manta.deadline=0;}
+      mantaDraw();
+      manta.resultTimer=setTimeout(()=>{
+        mantaClearAnswers();
+        if(lost||audioContext.currentTime>=manta.deadline){mantaResult(false);return;}
+        manta.phase='answer';mantaDraw();
+      },1000);
       return;
     }
+    cell?.classList.add('manta-correct');
     manta.misses=0; manta.cursor++;
     if(manta.cursor!==notes.length)return;
     manta.misses=0;manta.marks+='⭕️';manta.deadline=0;
     if(++manta.index===manta.deck.length){
-      if(manta.stage===3){mantaResult(true);return;}
-      mantaEffect('normal');mantaStage(manta.stage+1);return;
+      const victory=manta.stage===3;
+      if(victory){mantaSilence(true);mantaReleaseAnswer();}
+      manta.phase='finished';mantaDraw();
+      manta.resultTimer=setTimeout(()=>{
+        mantaClearAnswers();
+        if(victory)mantaResult(true);
+        else {mantaEffect('normal');mantaStage(manta.stage+1);}
+      },220);
+      return;
     }
     manta.phase='ready';mantaSchedule(false);
   }
   function mantaLead(pitch,at,length){
     const ctx=ensureAudio(),osc=ctx.createOscillator(),filter=ctx.createBiquadFilter(),gain=ctx.createGain();
-    osc.type='sawtooth';osc.frequency.value=440*2**((pitch-69)/12);
-    filter.type='lowpass';filter.frequency.value=2200;filter.Q.value=.65;
+    osc.type='triangle';osc.frequency.value=440*2**((pitch-69)/12);
+    filter.type='lowpass';filter.frequency.value=2000;filter.Q.value=.55;
     gain.gain.setValueAtTime(.0001,at);gain.gain.exponentialRampToValueAtTime(.069,at+.012);
     gain.gain.setValueAtTime(.055,at+Math.max(.014,length-.035));
     gain.gain.exponentialRampToValueAtTime(.0001,at+length);
@@ -5503,7 +5524,7 @@ function recordPracticeChord(def,sequence,plan){
   }
   // Return to the same challenge after audio was interrupted in the background.
   function mantaPause(){
-    if(!manta||manta.paused||manta.phase==='lost'||!['battle','duet'].includes(manta.mode))return;
+    if(!manta||manta.paused||['lost','finished'].includes(manta.phase)||!['battle','duet'].includes(manta.mode))return;
     manta.paused=true;
     mantaSilence();
   }
@@ -5513,6 +5534,7 @@ function recordPracticeChord(def,sequence,plan){
     if(manta.mode==='duet'){mantaDuet();return;}
     const now=ensureAudio().currentTime;
     manta.origin=now+.09;manta.tick=0;manta.deadline=0;
+    mantaClearAnswers();
     if(manta.phase==='intro'){manta.stageStart=now;mantaPopup.showModal();}
     else if(manta.phase!=='ready'){manta.phase='ready';mantaSchedule(false);}
     mantaPump();manta.clock=setInterval(mantaPump,35);
