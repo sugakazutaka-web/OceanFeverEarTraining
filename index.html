@@ -5063,10 +5063,12 @@ function recordPracticeChord(def,sequence,plan){
   const storyCaption = storyDialog.querySelector('p');
   const storyQuestion = storyDialog.querySelector('.story-question');
   const storyActions = storyDialog.querySelector('.story-actions');
+  let storyAutoplayTimer;
   let storySoundRequest = 0;
   let storyVoices = [];
 
   function stopStoryNotes() {
+    clearTimeout(storyAutoplayTimer);
     storySoundRequest++;
     storyVoices.forEach(stop => stop());
     storyVoices = [];
@@ -5122,7 +5124,7 @@ function recordPracticeChord(def,sequence,plan){
       storyAction(formText('次へ','Next'),()=>showStoryPage(index+1),true);
     }
     showPopupFromTop(storyDialog,storyTitle);
-    if(index===2) playStoryPhrase();
+    if(index===2) storyAutoplayTimer = setTimeout(playStoryPhrase, 1000);
   }
   storyModeButton.addEventListener('click',()=>chooseSessionMode('story'));
   storySkip.addEventListener('click',()=>showStoryPage(storyPages.length-1));
