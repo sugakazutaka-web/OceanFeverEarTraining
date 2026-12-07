@@ -5042,7 +5042,7 @@ function recordPracticeChord(def,sequence,plan){
 
   function updatePracticeText(){
     const en=appSettings.lang==='on';
-    practiceEntry.textContent=en?'🔰 Basic practice':'🔰基礎練習';
+    practiceEntry.textContent=en?'🔰Basics':'🔰基礎練習';
     if(en)practiceSpeech.textContent='Explore the intervals, chords, and scales featured in this game♪';
     else appendCheerPhrases(practiceSpeech,['このゲームで出題される','音程、','コード、','スケールの種類を','このモードで','確認しよう♪']);
     practiceCButton.textContent=en?'Interval practice (in C)\n(19 questions)':'音程の練習（in C）\n（全19問）';
@@ -5620,15 +5620,18 @@ function recordPracticeChord(def,sequence,plan){
       ['コーラル「大丈夫だよ、レイ。そうするとタコの国のお姫様も危ないかも。」','Coral: “It’s okay, Rei. The Octopus Kingdom’s princess might be in danger.”'],
       ['レイ「先を急ごう。」','Rei: “Let’s hurry.”']],
     arrival:[
-      ['コーラル「やっぱり。。ここもグッジーラに何かされてるみたい。」','Coral: “Just as I thought… Gudzilla has been here too.”'],
+      ['コーラル「やっぱり・・。ここにもグッジーラの悪の力が及んでいるみたい。」','Coral: “Just as I thought… Gudzilla’s evil power has reached this place too.”'],
       ['レイ「気をつけて行こう。」','Rei: “Let’s be careful.”']],
-    watching:[['コーラル「うわー、すごすぎるー！女の子の体なのに手足が8本あるみたいだよー。」','Coral: “Wow! She’s incredible! It’s like she’s playing with eight limbs!”']],
+    watching:[
+      ['オクタ「うおぉーー！フックだ、アッパーだ、今日はぶっとぶぜ！」','Octa: “Raaah! A hook! An uppercut! I’m going wild today!”'],
+      ['コーラル「うわー、すごすぎるー！女の子の体なのに手足が8本あるみたいだよー。」','Coral: “Wow! She’s incredible! It’s like she’s playing with eight limbs!”']],
     challenge:[
       ['オクタ「なんだ、お前らはー！あたしのドラムを聴きに来たのかー？」','Octa: “Who are you two? Here to hear me drum?”'],
       ['レイ「少し落ち着いて話を聞いてください。」','Rei: “Please calm down a little and hear us out.”'],
       ['コーラル「すごいドラム・テクニックですねー。私たちと一緒にバンドやりませんかー？」','Coral: “Your drumming is amazing! Would you play in our band?”'],
       ['オクタ「あたしのドラムはテクニックだけじゃないよ。なんたってドラムはグルーヴしなきゃね。お前らのリズム感があたしくらいぶっとんでたら、すこしは考えてやるよ！」','Octa: “Technique isn’t everything. Drums have to groove! Show me a sense of rhythm as wild as mine, and I’ll think about it!”']],
     funk:[
+      ['オクタ「うおー、なんだか分からないけど、すごく開放された気分！こんな時はビートも最高にノってるぜ♪」','Octa: “Whoa! I don’t know what happened, but I feel so free! When I feel like this, the beat just grooves♪”'],
       ['レイ「やっぱりドラムはこうじゃなきゃね！ COME ON PUNKY! GET FUNKY!」','Rei: “Now that’s drumming! COME ON PUNKY! GET FUNKY!”'],
       ['コーラル「私なんか、体が勝手に踊り出しちゃうよ。いえーい！」','Coral: “My feet are dancing all by themselves. Yeah!”'],
       ['レイ「このビートに合わせて何か演奏してみようよ。」','Rei: “Let’s play something to this beat.”'],
