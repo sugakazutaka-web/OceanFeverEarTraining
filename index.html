@@ -1054,6 +1054,14 @@ body.scale-question #target-title {display:inline;overflow-wrap:normal;}
 body.octa-battle .action-row{display:none!important}
 body.octa-battle #fretboard .cell rect{fill:transparent!important;stroke:none!important}
 body.octa-battle .manta-status{font-weight:700;font-variant-numeric:tabular-nums}
+</style><style>
+.manta-board button.manta-control,.manta-board button.manta-control:active{transition:none!important;animation:none!important;transform:none!important}
+.manta-prompt button:focus{outline:none!important}
+.manta-prompt button:focus-visible{text-decoration:underline}
+.octa-snare-stage{display:none}
+.octa-battle .instrument>.instrument-heading,.octa-battle .instrument>.board-shell{visibility:hidden;pointer-events:none}
+.octa-battle .octa-snare-stage{display:grid;place-items:center;container-type:size;position:absolute;inset:5px}
+#octa-snare{display:block;box-sizing:border-box;width:min(88cqw,92cqh);height:min(88cqw,92cqh);min-height:0;padding:0;border:clamp(4px,.7vw,10px) solid #d5a147;border-radius:50%;touch-action:none;-webkit-tap-highlight-color:transparent;cursor:pointer;background:radial-gradient(ellipse at 40% 32%,#fff 0%,#faf9f5 57%,#e5e3da 88%,#c9c5bc 100%);box-shadow:inset 0 0 0 2px #faf3de,0 0 0 2px #fff0af,0 4px 0 3px #82632f,0 10px 20px #00142880;transition:none;transform:none}
 </style></head>
 <body>
 <div class="ios-status-bar-edge" aria-hidden="true"></div>
@@ -1173,7 +1181,7 @@ body.octa-battle .manta-status{font-weight:700;font-variant-numeric:tabular-nums
         </div>
       </div>
       
-      <section class="instrument" aria-label="Fretboard"><div class="instrument-heading"><span class="instrument-title">THE FRETBOARD</span><span class="instrument-spec">4 STRINGS · 15 FRETS · E A D G</span></div><div class="board-shell"><div class="board-track"><div class="board-crop">
+      <section class="instrument" aria-label="Fretboard"><div class="instrument-heading"><span class="instrument-title">THE FRETBOARD</span><span class="instrument-spec">4 STRINGS · 15 FRETS · E A D G</span></div><div class="octa-snare-stage"><button type="button" id="octa-snare" aria-label="スネア / Snare"></button></div><div class="board-shell"><div class="board-track"><div class="board-crop">
         <svg id="fretboard" viewBox="0 0 1020 340" role="application" aria-label="4弦エレクトリックベースのフレットボード"></svg>
       </div></div></div>
       <div class="board-navigation">
@@ -1977,11 +1985,12 @@ https://github.com/nodeca/pako/blob/main/LICENSE
     let judgmentTimer;
     let trainingWave;
     const activeVoices = new Set();
+    const clockUsers=new Set();
     let audioIdleTimer;
     function queueAudioIdle() {
       clearTimeout(audioIdleTimer);
       audioIdleTimer=setTimeout(()=>{
-        if(audioContext?.state==='running' && activeVoices.size===0 && game.phase!=='playing') {
+        if(audioContext?.state==='running' && activeVoices.size===0 && clockUsers.size===0 && game.phase!=='playing') {
           audioContext.suspend().catch(()=>{});
         }
       },12000);
@@ -1990,7 +1999,7 @@ https://github.com/nodeca/pako/blob/main/LICENSE
       audioContext ??= new (window.AudioContext || window.webkitAudioContext)({ latencyHint: 'interactive' });
 
       queueAudioIdle();
-      if(audioContext.state==='suspended') audioContext.resume().catch(()=>{});
+      if(audioContext.state==='suspended'||audioContext.state==='interrupted') audioContext.resume().catch(()=>{});
       trainingWave ??= audioContext.createPeriodicWave(new Float32Array(5), new Float32Array([0, 1, .12, .055, .018]));
       return audioContext;
     }
@@ -5093,7 +5102,7 @@ function recordPracticeChord(def,sequence,plan){
   const storyPages = [
     ['サンゴの国の魔法学校。今日もコーラルは、学校の仲間とともに海の魔法を習得しようと頑張っていました。','At the Coral Kingdom’s school of magic, Coral and her classmates were hard at work mastering the magic of the sea.'],
     ['ダイオウイカ大王は、コーラルに一本のギターを贈りました。「仲間を集めてバンドを組んでおくれ。この平和な海をより良くするために、おまえたちの音楽を響かせてほしいのじゃ。」','The Giant Squid King gave Coral a guitar. “Find some friends and form a band. Let your music ring out and make our peaceful sea an even better place.”'],
-    ['コーラルが初めてギターを弾くと、ふと4つの音がつながりました。耳をすますと、遠くから同じメロディが低い音で返ってきます。「だれかが聴いてくれたんだ！」','Coral picked out four notes on her new guitar. She listened. From far away, a low voice echoed the same four notes. “Someone heard me!”'],
+    ['コーラルが初めてギターを弾いていると、ふと4つの音からなるメロディを思いつきました。そのメロディを弾いてみると、なんと遠くの方から低い音で同じメロディが返ってきました。「誰かが私の音に反応してくれたんだ！」','Coral picked out four notes on her new guitar. She listened. From far away, a low voice echoed the same four notes. “Someone heard me!”'],
     ['そのころ、はるかかなたの海では……。宇宙から落ちてきた小さな隕石が、水面を突き抜け、泳いでいたマッコウクジラにぶつかりました。','Meanwhile, in a distant sea, a little meteor fell from space. It pierced the surface and struck a passing sperm whale.'],
     ['隕石に封じ込められていた邪悪な力が目を覚まし、クジラはグッジーラに姿を変えてしまいました。コーラルは、まだそのことを知りません。','The evil power sealed inside the meteor awoke. The whale transformed into Gudzilla. Coral knew nothing of what had happened.'],
     ['ギターを肩にかけ、コーラルはサンゴの国の門をくぐります。「素敵な仲間が見つかるといいな♪」バンドのメンバーを探す旅が、いま始まります。','Guitar over her shoulder, Coral stepped through the coral gates. “I hope I meet some wonderful friends♪” Her journey to find her bandmates was about to begin.']
@@ -5148,6 +5157,24 @@ function recordPracticeChord(def,sequence,plan){
     if(primary) button.className='primary-btn';
     button.addEventListener('click',click); storyActions.append(button);
   }
+  const visitedKey='ocean-fever.story.visited.v1';
+  const visitedCountries=new Set();
+  try{
+    const list=JSON.parse(localStorage.getItem(visitedKey)||'[]');
+    if(Array.isArray(list))for(const id of list)if(id==='manta'||id==='octa')visitedCountries.add(id);
+  }catch{}
+  function rememberCountry(id){
+    visitedCountries.add(id);
+    try{localStorage.setItem(visitedKey,JSON.stringify([...visitedCountries]));}catch{}
+  }
+  function showStoryDestinations(){
+    stopStoryNotes();
+    storyQuestion.hidden=true;storyActions.replaceChildren();
+    storyCaption.textContent=visitedCountries.size?formText('行きたい国を選んでね♪','Choose a kingdom to revisit.'):formText('まだ訪れた国がありません。','You haven’t visited a kingdom yet.');
+    if(visitedCountries.has('manta'))storyAction(formText('マンタの国','Manta Kingdom'),mantaBegin,true);
+    if(visitedCountries.has('octa'))storyAction(formText('タコの国','Octopus Kingdom'),()=>{mantaNewJourney();octaBegin();},true);
+    storyAction(formText('戻る','Back'),()=>showStoryPage(storyPages.length-1));
+  }
   function showStoryPage(index) {
     stopStoryNotes();
     const english=appSettings.lang==='on';
@@ -5156,7 +5183,7 @@ function recordPracticeChord(def,sequence,plan){
     storyTitle.textContent = formText('ストーリー','Story');
     storyQuestion.hidden = !last;
     storyQuestion.textContent = last ? formText('冒険を始めますか？','Begin the adventure?') : '';
-    storyPicture.src=storyArt[index];
+    delete storyPicture.dataset.art;storyPicture.src=storyArt[index];
     storyCaption.textContent=departure ? formText('通りすがりのお魚さんがコーラルに教えてくれました。「マンタの国のお姫様はキーボードが弾けるみたいだよ。」','A passing fish told Coral, “I hear the princess of the Manta Kingdom plays keyboard.”') : storyPages[index][english?1:0];
     storySkip.hidden=last||departure;
     storySkip.textContent=formText('スキップ','Skip');
@@ -5166,6 +5193,7 @@ function recordPracticeChord(def,sequence,plan){
     } else if(last) {
       storyAction(formText('はい','Yes'),()=>showStoryPage(index+1),true);
       storyAction(formText('いいえ','No'),closeStory);
+      storyAction(formText('つづき','Continue'),showStoryDestinations);
     } else {
       if(index===2) storyAction(formText('もう一度聴く','Listen again'),playStoryPhrase);
       storyAction(formText('次へ','Next'),()=>showStoryPage(index+1),true);
@@ -5258,7 +5286,7 @@ function recordPracticeChord(def,sequence,plan){
 
   function mantaSilence(letNotesFinish=false) {
     if(!manta)return;
-    clearInterval(manta.clock);clearTimeout(manta.demoTimer);clearTimeout(manta.resultTimer);
+    clockUsers.delete(manta);clearInterval(manta.clock);clearTimeout(manta.demoTimer);clearTimeout(manta.resultTimer);
     manta.epoch++;
     if(!letNotesFinish)for(const stop of manta.voices.keys()) stop();
     manta.voices.clear();
@@ -5291,14 +5319,17 @@ function recordPracticeChord(def,sequence,plan){
     instrumentSelect.value=prior;instrumentSelect.dispatchEvent(new Event('change'));
     returnToGameStart();
   }
+  function mantaNewJourney(){manta={mode:'story',instrument:instrumentMode,epoch:0,voices:new Map()};}
   function mantaBegin(){
-    manta={mode:'story',instrument:instrumentMode,epoch:0,voices:new Map()};
+    rememberCountry('manta');mantaNewJourney();
     mantaArrival();
   }
   function mantaScene(art,line,images=mantaArt){
     manta.mode='story';
     storyTitle.textContent=formText('マンタの国','Manta Kingdom');
-    storyPicture.src=images[art];storySkip.hidden=true;storyQuestion.hidden=true;
+    const artKey=(images===mantaArt?'manta-':'octa-')+art;
+    if(storyPicture.dataset.art!==artKey){storyPicture.src=images[art];storyPicture.dataset.art=artKey;}
+    storySkip.hidden=true;storyQuestion.hidden=true;
     storyActions.replaceChildren();storyCaption.textContent=formText(...line);
     showPopupFromTop(storyDialog,storyTitle);
   }
@@ -5348,14 +5379,15 @@ function recordPracticeChord(def,sequence,plan){
     instrumentSelect.value='guitar';instrumentSelect.dispatchEvent(new Event('change'));
     clearBoardMarks(); game.phase='idle';
     manta.mode=mode;document.body.classList.add('manta-board');
-    mantaPortrait.src=mantaArt[mode==='echo'?'friend':'battle'];
+    const portrait=mode==='octa'?octaArt.battle:mantaArt[mode==='echo'?'friend':'battle'];
+    if(mantaPortrait.getAttribute('src')!==portrait)mantaPortrait.src=portrait;
     mantaAsk.textContent=formText('▶ 問題を出す','▶ Play question');
     mantaReplay.textContent=formText('もう一度聴く','Listen again');
   }
   function mantaBattle(){
     stopArcadeAudio();mantaBoard('battle');
     const ctx=ensureAudio();
-    manta.origin=ctx.currentTime+.09;manta.tick=0;
+    clockUsers.add(manta);manta.origin=ctx.currentTime+.09;manta.tick=0;
     mantaStage(0);mantaPump();manta.clock=setInterval(mantaPump,35);
   }
   function mantaStage(stage){
@@ -5386,12 +5418,18 @@ function recordPracticeChord(def,sequence,plan){
     positions.forEach(p=>p.cell.classList.remove('manta-hint','manta-first'));
     if(echo) mantaPoint(notes[manta.cursor])?.cell.classList.add('manta-first');
     else if(manta.stage<2) mantaScales[manta.stage].forEach(n=>mantaPoint(n)?.cell.classList.add('manta-hint'));
-    else if(notes&&manta.phase!=='intro'&&manta.phase!=='ready')mantaPoint(notes[0])?.cell.classList.add('manta-first');
+    else if(notes&&manta.clearAnswersAt==null&&manta.phase!=='intro'&&manta.phase!=='ready')mantaPoint(notes[0])?.cell.classList.add('manta-first');
     mantaViewport();
-    mantaAsk.hidden=echo;mantaAsk.disabled=manta.phase!=='ready';
-    mantaReplay.disabled=manta.phase!=='answer';
+    mantaAsk.hidden=echo;
+    const askDisabled=manta.phase!=='ready';
+    if(mantaAsk.disabled!==askDisabled)mantaAsk.disabled=askDisabled;
+    syncMantaReplay(echo);
     mantaStatus.textContent=echo?formText('光っているフレットを順番に弾いてね♪','Play each highlighted fret in order♪')+' '+manta.cursor+'/7':
       formText('第','Round ')+(manta.stage+1)+'/4　'+manta.index+'/'+manta.deck.length+'　'+manta.marks;
+  }
+  function syncMantaReplay(echo=false){
+    const disabled=manta.phase!=='answer'||(!echo&&mantaNextBar(audioContext.currentTime)>=manta.deadline);
+    if(mantaReplay.disabled!==disabled)mantaReplay.disabled=disabled;
   }
   function mantaNextBar(now){
     return manta.origin+Math.max(0,Math.ceil((now+.035-manta.origin)/mantaBar))*mantaBar;
@@ -5422,9 +5460,9 @@ function recordPracticeChord(def,sequence,plan){
       if(mantaPopup.open)mantaPopup.close();manta.phase='ready';mantaDraw();
     }
     if(manta.phase!=='mistake'&&manta.deadline&&now>=manta.deadline){mantaResult(false);return;}
-    if(manta.clearAnswersAt!=null&&now>=manta.clearAnswersAt){mantaClearAnswers();manta.clearAnswersAt=null;}
+    if(manta.clearAnswersAt!=null&&now>=manta.clearAnswersAt){mantaClearAnswers();manta.clearAnswersAt=null;mantaDraw();}
     if(manta.phase==='listen'&&now>=manta.answerAt){manta.phase='answer';mantaDraw();}
-    if(manta.phase==='answer'&&mantaNextBar(now)>=manta.deadline)mantaReplay.disabled=true;
+    if(manta.phase==='answer')syncMantaReplay();
   }
   function mantaEffect(kind){
     const previous=celebrationKind;celebrationKind=kind;
@@ -5502,14 +5540,28 @@ function recordPracticeChord(def,sequence,plan){
     osc.onended=()=>{osc.disconnect();octave.disconnect();blend.disconnect();filter.disconnect();gain.disconnect();activeVoices.delete(stop);};
     osc.start(at);octave.start(at);osc.stop(at+length+.01);octave.stop(at+length+.01);return stop;
   }
+  const audioResumeText=['音声が一時停止しました。ボタンを押して再開してください。','Audio paused. Press the button to resume.'];
+  function startStoryClock(owner,ctx){
+    clockUsers.add(owner);owner.clockSample=ctx.currentTime;owner.clockChanged=performance.now();
+  }
+  function storyClockStalled(owner,time){
+    if(time!==owner.clockSample){owner.clockSample=time;owner.clockChanged=performance.now();return false;}
+    return !document.hidden&&performance.now()-owner.clockChanged>1500;
+  }
   function mantaDuet(){
     mantaSilence();mantaLeaveBoard();endGesture();stopHeldNote(currentHeldPosition);releaseMidiVoices();
     mantaScene('duet',['コーラルとレイのセッション♪','Coral and Rei’s duet♪']);
     manta.mode='duet';const ctx=ensureAudio(),start=ctx.currentTime+.10;
-    const unit=60/mantaScore.tempo/mantaScore.divisions;
+    startStoryClock(manta,ctx);
+    const unit=60/mantaScore.tempo/mantaScore.divisions,finishAt=start+mantaScore.length*unit+.09;
     let next=0;
     function playUpcoming(){
       const now=ctx.currentTime;
+      if(storyClockStalled(manta,now)){
+        mantaSilence();mantaScene('duet',audioResumeText);
+        mantaChoice('演奏を再開','Restart performance',mantaDuet,true);return;
+      }
+      if(now>=finishAt){mantaSilence();mantaDialogue('duet',0);return;}
       for(const [stop,end] of manta.voices)if(end<now)manta.voices.delete(stop);
       while(next<mantaScore.notes.length){
         const [staff,time,duration,pitch]=mantaScore.notes[next];
@@ -5520,15 +5572,7 @@ function recordPracticeChord(def,sequence,plan){
       }
     }
     playUpcoming();manta.clock=setInterval(playUpcoming,40);
-    const epoch=manta.epoch;
-    const end=ctx.createBufferSource();end.buffer=ctx.createBuffer(1,1,ctx.sampleRate);
-    end.connect(ctx.destination);end.onended=()=>{
-      end.disconnect();if(manta?.mode==='duet'&&manta.epoch===epoch){
-        mantaSilence();mantaDialogue('duet',0);
-      }
-    };
-    end.start(start+mantaScore.length*unit+.09);
-    mantaTrack(()=>{try{end.stop();}catch{}},Infinity);
+
   }
   // Return to the same challenge after audio was interrupted in the background.
   function mantaPause(){
@@ -5541,7 +5585,7 @@ function recordPracticeChord(def,sequence,plan){
     manta.paused=false;
     if(manta.mode==='duet'){mantaDuet();return;}
     const now=ensureAudio().currentTime;
-    manta.origin=now+.09;manta.tick=0;manta.deadline=0;
+    clockUsers.add(manta);manta.origin=now+.09;manta.tick=0;manta.deadline=0;
     mantaClearAnswers();
     if(manta.phase==='intro'){manta.stageStart=now;mantaPopup.showModal();}
     else if(manta.phase!=='ready'){manta.phase='ready';mantaSchedule(false);}
@@ -5593,13 +5637,14 @@ function recordPracticeChord(def,sequence,plan){
     return octaBuffers[name];
   }
   function octaBegin(){
+    rememberCountry('octa');
     octa={voices:new Set(),token:0};
     for(const name of ['funk','trio'])octaDecode(name).catch(()=>{});
     octaDialogue('warning',0);
   }
   function octaStop(){
     if(!octa)return;
-    clearInterval(octa.clock);octa.token++;
+    clockUsers.delete(octa);clearInterval(octa.clock);octa.token++;
     for(const stop of octa.voices)stop();
     octa.voices.clear();
   }
@@ -5612,7 +5657,7 @@ function recordPracticeChord(def,sequence,plan){
     if(i+1<lines.length){storyAction('>',()=>octaDialogue(art,i+1),true);return;}
     const next=octaIntroScenes[octaIntroScenes.indexOf(art)+1];
     if(art==='challenge')storyAction('>',()=>{
-      mantaSpeech.textContent=formText('クリックを聞きながら、オクタのリズムに合わせてギターの指板をタイミングよくタップしてください。','Listen to the click and tap any fret on the beat to echo Octa’s rhythm.');
+      mantaSpeech.textContent=formText('クリックを聞きながら、オクタのリズムに合わせて白いスネアをタイミングよくタップしてください。','Listen to the click and tap the white snare on the beat to echo Octa’s rhythm.');
       mantaOK.hidden=false;mantaPopup.showModal();mantaOK.focus();
     },true);
     else if(art==='funk')storyAction('>',octaSession,true);
@@ -5654,6 +5699,12 @@ function recordPracticeChord(def,sequence,plan){
     octaVoice(src,filter?[filter,gain]:[gain]);src.start(at);src.stop(at+duration+.005);
   }
   // Match taps against the time heard at the speakers, including output latency.
+  const octaSnare=document.getElementById('octa-snare');
+  octaSnare.addEventListener('pointerdown',event=>{
+    if(event.button!==0)return;
+    event.preventDefault();octaTap(event.timeStamp);
+  });
+  octaSnare.addEventListener('click',event=>{if(event.detail===0)octaTap(event.timeStamp);});
   function octaHeard(stamp=performance.now()){
     const ctx=audioContext,t=ctx.getOutputTimestamp?.();
     if(t&&t.performanceTime>0)return Math.min(ctx.currentTime,t.contextTime+(stamp-t.performanceTime)/1000);
@@ -5661,8 +5712,8 @@ function recordPracticeChord(def,sequence,plan){
   }
   function octaBattle(first=0){
     octaStop();mantaBoard('octa');document.body.classList.add('octa-battle');
-    mantaPortrait.src=octaArt.battle;mantaPortrait.alt=formText('ドラムを叩くオクタ','Octa at the drums');
-    const ctx=ensureAudio();
+    mantaPortrait.alt=formText('ドラムを叩くオクタ','Octa at the drums');
+    const ctx=ensureAudio();startStoryClock(octa,ctx);
     Object.assign(octa,{first,start:ctx.currentTime+.12,tick:0,expected:0,lastLabel:'',paused:false});
     octa.targets=[];
     for(let q=first;q<octaRhythms.length;q++){
@@ -5674,6 +5725,12 @@ function recordPracticeChord(def,sequence,plan){
   function octaPump(){
     if(!octa||octa.paused||manta.mode!=='octa')return;
     const now=audioContext.currentTime;
+    if(storyClockStalled(octa,now)){
+      const retryAt=Math.min(21,octa.first+Math.max(0,Math.floor(((now-octa.start)/octaStep-8)/16)));
+      octaStop();document.body.classList.remove('octa-battle');mantaLeaveBoard();
+      octaScene('challenge',audioResumeText);mantaChoice('音を再開','Resume audio',()=>octaBattle(retryAt),true);
+      mantaChoice('スタート画面に戻る','Back to start',mantaEnd);return;
+    }
     while(octa.tick<octa.totalTicks&&octa.start+octa.tick*octaStep<now+.14){
       const tick=octa.tick++,at=octa.start+tick*octaStep,slot=tick%8;
       if(at<now-.04)continue;
