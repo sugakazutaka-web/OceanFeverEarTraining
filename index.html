@@ -723,7 +723,7 @@ body.endless-mode .coral-cheer .coral-portrait img{left:-37%;}
 .story-heading h2{margin:0;font-size:clamp(17px,3vw,24px);color:#ffe4a0;}
 .story-heading h2:focus{outline:none;}
 .story-art{display:block;width:100%;max-height:56dvh;object-fit:contain;background:#061c32;border-radius:8px;}
-.story-caption{line-height:1.65;margin:10px 0;}
+.story-caption{white-space:pre-line;line-height:1.65;margin:10px 0;}
 .story-question{margin:12px 0;text-align:center;font-weight:700;color:#ffe4a0;}
 .story-actions{justify-content:flex-end;flex-wrap:wrap;}
 .story-actions button,.story-heading button{min-height:44px;padding-inline:16px;}
@@ -5103,7 +5103,7 @@ function recordPracticeChord(def,sequence,plan){
   const storyPages = [
     ['サンゴの国の魔法学校。今日もコーラルは、学校の仲間とともに海の魔法を習得しようと頑張っていました。','At the Coral Kingdom’s school of magic, Coral and her classmates were hard at work mastering the magic of the sea.'],
     ['ダイオウイカ大王は、コーラルに一本のギターを贈りました。「仲間を集めてバンドを組んでおくれ。この平和な海をより良くするために、おまえたちの音楽を響かせてほしいのじゃ。」','The Giant Squid King gave Coral a guitar. “Find some friends and form a band. Let your music ring out and make our peaceful sea an even better place.”'],
-    ['コーラルが初めてギターを弾いていると、ふと4つの音からなるメロディを思いつきました。そのメロディを弾いてみると、なんと遠くの方から低い音で同じメロディが返ってきました。「誰かが私の音に反応してくれたんだ！」','Coral picked out four notes on her new guitar. She listened. From far away, a low voice echoed the same four notes. “Someone heard me!”'],
+    ['コーラルが初めてギターを弾いていると、ふと4つの音からなるメロディを思いつきました。そのメロディを弾いてみると、なんと遠くの方から低い音で同じメロディが返ってきました。「誰かが私の音に反応してくれたんだ！」','As Coral tried her guitar for the first time, a four-note melody came to mind. She played it, and from far away the same melody came back in low notes. “Someone heard my melody and played it back to me!”'],
     ['そのころ、はるかかなたの海では……。宇宙から落ちてきた小さな隕石が、水面を突き抜け、泳いでいたマッコウクジラにぶつかりました。','Meanwhile, in a distant sea, a little meteor fell from space. It pierced the surface and struck a passing sperm whale.'],
     ['隕石に封じ込められていた邪悪な力が目を覚まし、クジラはグッジーラに姿を変えてしまいました。コーラルは、まだそのことを知りません。','The evil power sealed inside the meteor awoke. The whale transformed into Gudzilla. Coral knew nothing of what had happened.'],
     ['ギターを肩にかけ、コーラルはサンゴの国の門をくぐります。「素敵な仲間が見つかるといいな♪」バンドのメンバーを探す旅が、いま始まります。','Guitar over her shoulder, Coral stepped through the coral gates. “I hope I meet some wonderful friends♪” Her journey to find her bandmates was about to begin.']
@@ -5232,10 +5232,10 @@ function recordPracticeChord(def,sequence,plan){
     ['コーラル「わあ、すごいね。ぜひ行ってみよう。」','Coral: “Wow! Let’s go meet her.”']
   ];
   const mantaPrompts = [
-    ['最初はメジャーで2音だ。','First, two notes from the C major scale.'],
-    ['次はマイナーで2音だ。','Next, two notes from the C minor scale.'],
-    ['次は4音スケールだ。','Next, four notes from scales rooted on C.'],
-    ['最後はトライアドだ。','Next, major and minor triads.']
+    ['最初はメジャーで2音だ。','First, two notes from the major scale.'],
+    ['次はマイナーで2音だ。','Next, two notes from the minor scale.'],
+    ['次は4音スケールだ。','Next, four-note scale patterns.'],
+    ['最後はトライアドだ。','Finally, triads.']
   ];
   const mantaScales = [[48,50,52,53,55,57,59,60],[48,50,51,53,55,56,58,60]];
   const mantaEcho = [62,64,66,67,66,64,62];
@@ -5777,11 +5777,13 @@ function recordPracticeChord(def,sequence,plan){
     if(elapsed>=0&&elapsed%16>=8&&elapsed<(octa.totalTicks-8))octaResult(false);
   }
   function octaResult(win){
-    octaStop();returnToStory(()=>{
+    octaStop();
+    if(win)mantaEffect('hot');
+    returnToStory(()=>{
       if(win){
         octaDialogue('funk',0);octaRecording('funk',1);
       }else{
-        octaScene('loss',['オクタ「そんなやわなリズム感じゃ、バンドなんかできないよー！ザ・ン・ネ・ン・デ・シ・タ。」','Octa: “You can’t play in a band with rhythm that soft! Too bad for you!”']);
+        octaScene('loss',['オクタ「そんなやわなリズム感じゃ、バンドなんかできないよー！ザ・ン・ネ・ン・デ・シ・タ。」\n\nコーラルとレイは、タコの近衛兵に追い出されてしまいました。','Octa: “You can’t play in a band with rhythm that soft! Too bad for you!”\n\nThe royal octopus guards chased Coral and Rei out of the castle.']);
         mantaChoice('もう一度挑戦する','Try again',()=>octaBattle(),true);
         mantaChoice('やめる','Quit',mantaEnd);
       }
