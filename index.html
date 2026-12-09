@@ -1051,8 +1051,8 @@ body.scale-question #target-title {display:inline;overflow-wrap:normal;}
 
 </style>
 <style>
-.fin-correct-notice{display:none}
-.fin-battle .fin-correct-notice{display:block;position:absolute;z-index:2;right:.5em;top:50%;transform:translateY(-50%);opacity:0;pointer-events:none;background:#113d36;color:white;border:1px solid #85efbd;border-radius:.65em;padding:.25em .65em;font-weight:700}
+.battle-correct-notice{display:none}
+.story-battle .battle-correct-notice{display:block;position:absolute;z-index:2;right:.5em;top:50%;transform:translateY(-50%);opacity:0;pointer-events:none;background:#113d36;color:white;border:1px solid #85efbd;border-radius:.65em;padding:.25em .65em;font-weight:700}
 body.story-battle .action-row{display:none!important}
 body.story-battle .top-controls .chord-row{
   position:relative;height:clamp(128px,26dvh,260px);min-height:0;margin:0;
@@ -5545,6 +5545,7 @@ function recordPracticeChord(def,sequence,plan){
     cell?.classList.add('manta-correct');
     manta.misses=0; manta.cursor++;
     if(manta.cursor!==notes.length)return;
+    showBattleCorrect();
     manta.misses=0;manta.marks+='⭕️';manta.deadline=0;
     if(++manta.index===manta.deck.length){
       const victory=manta.stage===3;
@@ -5763,7 +5764,7 @@ function recordPracticeChord(def,sequence,plan){
     octaStop();mantaBoard('octa');document.body.classList.add('octa-battle');
     mantaPortrait.alt=formText('ドラムを叩くオクタ','Octa at the drums');
     const ctx=ensureAudio();startStoryClock(octa,ctx);
-    Object.assign(octa,{first,start:ctx.currentTime+.12,tick:0,expected:0,lastLabel:'',paused:false});
+    Object.assign(octa,{first,start:ctx.currentTime+.12,tick:0,expected:0,completed:0,lastLabel:'',paused:false});
     octa.targets=[];
     for(let q=first;q<octaRhythms.length;q++){
       for(const offset of octaRhythms[q])octa.targets.push(octa.start+(16*(q-first)+16+offset)*octaStep);
@@ -5791,6 +5792,10 @@ function recordPracticeChord(def,sequence,plan){
     }
     const heard=octaHeard(), elapsed=(heard-octa.start)/octaStep-8;
     if(octa.expected<octa.targets.length&&heard>octa.targets[octa.expected]+octaWindow){octaResult(false);return;}
+    const completed=Math.floor(elapsed/16);
+    if(completed>octa.completed && (elapsed<octa.totalTicks-8 || octa.expected===octa.targets.length)){
+      octa.completed=completed;showBattleCorrect();
+    }
     if(elapsed>=octa.totalTicks-8){octaResult(octa.expected===octa.targets.length);return;}
     const q=octa.first+Math.floor(Math.max(0,elapsed)/16);
     const label=elapsed<0?formText('カウントイン','Count in'):
@@ -5875,12 +5880,12 @@ function recordPracticeChord(def,sequence,plan){
   const finLines={"gate": [["コーラル「イルカさん、どうしたんですか？」", "Coral: “What happened to you?”"], ["レイ「ケガしているみたい。大丈夫ですか？」", "Rei: “You look hurt. Are you all right?”"], ["オクタ「うちのお城で休んでいきなよ。」", "Octa: “Come rest at my castle.”"], ["イルカ「いや、ご親切にありがとう。でもわたしは急いで国に帰らなければならないのです。お嬢様に早くお伝えしなければ・・。」", "Dolphin: “That’s very kind, but I must hurry home. I have to tell the princess…”"], ["レイ「伝えるって、何を？」", "Rei: “Tell her what?”"], ["イルカ「実は、わたしたちのお嬢様は楽器を弾くのが大好きで、特にベースがお気に入りなのでございます。」", "Dolphin: “Our princess loves playing music. The bass is her favorite instrument.”"], ["オクタ「なんと、、さっそく見つかったよ。ベーシストが。」", "Octa: “Well, what do you know! We’ve found a bassist already.”"], ["コーラル「それで、それで？」", "Coral: “And then? What happened?”"], ["イルカ「お嬢様が、最近ベースの低音に何か変なノイズが混じって聞こえる、とおっしゃいまして・・。」", "Dolphin: “Lately, she’s been hearing a strange noise mixed in with the low notes of her bass.”"], ["イルカ「お嬢様の見立てでは、北の海底火山に何か起きているのではないか、ということで侍従の私が調べに行くことになったのです。」", "Dolphin: “She suspected something was stirring at the undersea volcano to the north. As her steward, I went to investigate.”"], ["イルカ「その途中で、なにやらとんでもないものに遭遇しまして、、」", "Dolphin: “On my way there, I came upon something terrible…”"], ["コーラル/レイ「もしかして、、」", "Coral and Rei: “Could it be…?”"], ["イルカ「マッコウクジラに似た巨大な怪物が、海底で何やら妖しげな波動を巻き起こしていたのです。」", "Dolphin: “A gigantic creature, much like a sperm whale, was sending sinister waves across the seabed.”"], ["イルカ「私は少し離れたところにいたのですが、そのパワーに触れてケガをしてしまいました。」", "Dolphin: “I kept my distance, but one of those waves struck me.”"], ["コーラル「それが、ダイオウイカ大王が言っていたグッジーラなんじゃないかな。」", "Coral: “I wonder if that was Gudzilla, the monster King Squid told us about.”"], ["レイ「絶対、そうだよ！」", "Rei: “It has to be!”"], ["オクタ「何、何、グッジーラ！？」", "Octa: “Wait, what? Gudzilla?!”"], ["レイ「あなたもさっきまで、グッジーラの催眠術にかかって狂ったようにドラム叩いてたわよ。」", "Rei: “Gudzilla had you hypnotized too. You were drumming like mad just a little while ago!”"], ["オクタ「アジャパー！！？？」", "Octa: “I was doing WHAT?!”"], ["コーラル「とにかく、イルカさんと一緒にイルカの国に行こう！」", "Coral: “Come on, let’s go with him to the Dolphin Kingdom!”"]], "arrival": [["イルカの門番「先生、たいへんです。お姫様が、、、」", "Guard: “Sir, thank goodness you’re back! The princess, she’s…”"], ["侍従のイルカ「みなさん、早くお城へ参りましょう。」", "Steward: “Quickly, everyone, to the castle.”"]], "machine": [["侍従のイルカ「お嬢様、どうなさったのですか、お嬢様！」", "Steward: “Your Highness! What’s the matter? Your Highness!”"], ["フィン「ちょっと、じい、邪魔しないでよ。」", "Finn: “Oh, leave me be, old man.”"], ["コーラル「あの赤い目は・・、グッジーラの催眠術にかかってるよー！」", "Coral: “Those red eyes… Gudzilla’s hypnotized her!”"], ["オクタ「あたしのドラムで目を覚まさしてやるわ！」", "Octa: “I’ll wake her up with my drums!”"], ["レイ「まずは、落ち着いて話をしてみましょうよ。」", "Rei: “Let’s try talking to her first.”"]], "invite": [["レイ「あのー、ちょっとすみません。お話してもよろしいですか？」", "Rei: “Excuse me. Could we talk to you for a moment?”"], ["フィン「なによ、あなたたちは。ふーん、楽器を持っているところを見ると、みんなミュージシャンなの？」", "Finn: “Who are you? Hm. With those instruments, I take it you’re musicians?”"], ["コーラル「そうだよ。あなたに私たちのバンドに参加してもらって、この海の世界をもっとハッピーにするために音楽を奏でてほしいの。」", "Coral: “We are! We’d love you to join our band and make this ocean a happier place with our music.”"], ["フィン「はは、そんなことよりも、わたしは今、このサウンド・ジェネレーターの刺激的な低音がどこかの凄まじいパワーと共鳴している感覚に夢中なの。」", "Finn: “Ha! Listen to this sound generator. These thrilling low notes are resonating with some tremendous power out there. I can feel it!”"], ["レイ「あなたはグッジーラっていう悪の力に操られているのよ。目を覚まして！」", "Rei: “An evil force called Gudzilla is controlling you. Wake up!”"], ["フィン「なによ、それ。どうでもいいけど、わたしは邪魔をされるのが嫌いなの。」", "Finn: “What’s that supposed to mean? Whatever. I hate being interrupted.”"], ["コーラル「みんなでバンドしたほうが絶対楽しいよー！バンドやろーよ。」", "Coral: “It’s so much more fun playing together! Come join us.”"], ["フィン「まあ、久しぶりに他国のミュージシャンに会ったことだし、どんなものかちょっと試してあげるわ。」", "Finn: “Well, it’s been a while since I met musicians from another kingdom. Let’s see what you can do.”"]], "loss": [["フィン「音楽的な才能が足りないあなたたちとは、これ以上付き合ってられないわ。一人でサブベース音を共鳴させて遊んでいる方がましね。」", "Finn: “You haven’t got the musical talent to keep up with me. I’d rather play with these resonating sub-bass tones on my own.”"]], "welcome": [["フィン「あれ、私、何してたんだろう・・。」", "Finn: “Huh? What was I doing…?”"], ["侍従のイルカ「コーラル様ご一行がいらっしゃってますよ。」", "Steward: “Lady Coral and her friends are here to see you.”"], ["フィン「ようこそイルカの国へ。見たところ、あなた達ミュージシャンでしょ。私、ベースを弾くのが大好きだから、大歓迎よ！さっそくセッションしましょ♪」", "Finn: “Welcome to the Dolphin Kingdom! You’re musicians, aren’t you? I love playing bass. I’m so glad you’re here! Let’s jam♪”"]], "quartet": [["コーラル・レイ・オクタ・フィンのセッション♪", "Coral, Rei, Octa and Finn’s session♪"]], "feast": [["コーラル「フィンさん、私たちと一緒にバンドやってくれる？」", "Coral: “Finn, would you like to join our band?”"], ["フィン「喜んで参加させていただくわ。ドラムのあなた、すごくいいね。名前なんていうの？」", "Finn: “I’d be delighted! And you on drums, you’re terrific. What’s your name?”"], ["オクタ「あたしはオクタだよ。あたいはドラマー♪ヤクザなドラマー♪、なんてね（笑）」", "Octa: “I’m Octa! I’m a drummer♪ A rough-and-tumble drummer♪ Just kidding!”"], ["レイ「まだ自己紹介していなかったね。私はレイ。で、こっちがコーラル。」", "Rei: “We never did introduce ourselves! I’m Rei, and this is Coral.”"], ["コーラル「よろしくね。」", "Coral: “It’s great to have you with us!”"]]};
   const finBar=2.4, finLoop=2*finBar, finTick=0.6/12;
   let fin=null;
-  const finCorrect=document.createElement('span');
-  finCorrect.className='fin-correct-notice';
-  statusBox.append(finCorrect);
-  function finShowCorrect(){
-    finCorrect.textContent=formText('⭕️ 正解！','⭕️ Correct!');
-    finCorrect.animate([{opacity:1},{opacity:1}],{duration:1000});
+  const battleCorrect=document.createElement('span');
+  battleCorrect.className='battle-correct-notice';
+  statusBox.append(battleCorrect);
+  function showBattleCorrect(){
+    battleCorrect.textContent=formText('⭕️ 正解！','⭕️ Correct!');
+    battleCorrect.animate([{opacity:1},{opacity:1}],{duration:1000});
   }
   const finDialog=document.createElement('dialog');
   finDialog.className='manta-prompt';
@@ -6031,7 +6036,7 @@ function recordPracticeChord(def,sequence,plan){
     }
     p?.cell.classList.add('manta-correct');
     if(++fin.cursor<q.notes.length)return;
-    finShowCorrect();
+    showBattleCorrect();
     if(fin.index===27){finResult(true);return;}
     fin.index++;fin.errors=0;
     if(fin.index===27){fin.phase='finalIntro';fin.promptAt=audioContext.currentTime+1;}
