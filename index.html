@@ -722,6 +722,8 @@ body.endless-mode .coral-cheer .coral-portrait img{left:-37%;}
 .story-heading{justify-content:space-between;margin-bottom:8px;}
 .story-heading h2{margin:0;font-size:clamp(17px,3vw,24px);color:#ffe4a0;}
 .story-heading h2:focus{outline:none;}
+.story-opening.traveling > :not(.story-caption){display:none!important}
+.story-opening.traveling .story-caption{text-align:center;margin:2em auto}
 .story-art{display:block;width:100%;max-height:56dvh;object-fit:contain;background:#061c32;border-radius:8px;}
 .story-caption{white-space:pre-line;line-height:1.65;margin:10px 0;}
 .story-question{margin:12px 0;text-align:center;font-weight:700;color:#ffe4a0;}
@@ -1051,10 +1053,10 @@ body.scale-question #target-title {display:inline;overflow-wrap:normal;}
 
 </style>
 <style>
-.fin-repeat{display:none}
-body.fin-battle .fin-repeat:not([hidden]){display:block;position:absolute;right:.5em;top:50%;transform:translateY(-50%);z-index:3;padding:.2em .65em;min-height:0;height:auto;width:auto;font-size:.9em}
+.battle-repeat{display:none}
+body.story-battle .battle-repeat:not([hidden]){display:block;position:absolute;right:.5em;top:50%;transform:translateY(-50%);z-index:3;padding:.2em .65em;min-height:0;height:auto;width:auto;font-size:.9em}
 .battle-correct-notice{display:none}
-.story-battle .battle-correct-notice{display:block;position:absolute;z-index:2;right:.5em;top:50%;transform:translateY(-50%);opacity:0;pointer-events:none;background:#113d36;color:white;border:1px solid #85efbd;border-radius:.65em;padding:.25em .65em;font-weight:700}
+.story-battle .battle-correct-notice{display:block;position:absolute;z-index:2;left:50%;top:50%;transform:translate(-50%,-50%);white-space:nowrap;opacity:0;pointer-events:none;background:#113d36;color:white;border:1px solid #85efbd;border-radius:.65em;padding:.25em .65em;font-weight:700}
 body.story-battle .action-row{display:none!important}
 body.story-battle .top-controls .chord-row{
   position:relative;height:clamp(128px,26dvh,260px);min-height:0;margin:0;
@@ -5119,7 +5121,7 @@ function recordPracticeChord(def,sequence,plan){
   const storyPages = [
     ['サンゴの国の魔法学校。今日もコーラルは、学校の仲間とともに海の魔法を習得しようと頑張っていました。','At the Coral Kingdom’s school of magic, Coral and her classmates were hard at work mastering the magic of the sea.'],
     ['ダイオウイカ大王は、コーラルに一本のギターを贈りました。「仲間を集めてバンドを組んでおくれ。この平和な海をより良くするために、おまえたちの音楽を響かせてほしいのじゃ。」','The Giant Squid King gave Coral a guitar. “Find some friends and form a band. Let your music ring out and make our peaceful sea an even better place.”'],
-    ['コーラルが初めてギターを弾いていると、ふと4つの音からなるメロディを思いつきました。そのメロディを弾いてみると、なんと遠くの方から低い音で同じメロディが返ってきました。「誰かが私の音に反応してくれたんだ！」','As Coral tried her guitar for the first time, a four-note melody came to mind. She played it, and from far away the same melody came back in low notes. “Someone heard my melody and played it back to me!”'],
+    ['コーラルが初めてギターを弾いた時、4つの音からなるメロディがふと頭に浮かびました。そのメロディをギターで弾いてみると、なんということでしょう。遠くの方から低い音で同じメロディが返ってきたのです。「誰かが私の音を聴いて、反応してくれたんだ！」','As Coral tried her guitar for the first time, a four-note melody came to mind. She played it, and from far away the same melody came back in low notes. “Someone heard my melody and played it back to me!”'],
     ['そのころ、はるかかなたの海では……。宇宙から落ちてきた小さな隕石が、水面を突き抜け、泳いでいたマッコウクジラにぶつかりました。','Meanwhile, in a distant sea, a little meteor fell from space. It pierced the surface and struck a passing sperm whale.'],
     ['隕石に封じ込められていた邪悪な力が目を覚まし、クジラはグッジーラに姿を変えてしまいました。コーラルは、まだそのことを知りません。','The evil power sealed inside the meteor awoke. The whale transformed into Gudzilla. Coral knew nothing of what had happened.'],
     ['ギターを肩にかけ、コーラルはサンゴの国の門をくぐります。「素敵な仲間が見つかるといいな♪」バンドのメンバーを探す旅が、いま始まります。','Guitar over her shoulder, Coral stepped through the coral gates. “I hope I meet some wonderful friends♪” Her journey to find her bandmates was about to begin.']
@@ -5227,6 +5229,7 @@ function recordPracticeChord(def,sequence,plan){
     withStoryImage(storyArt[index],()=>renderStoryPage(index));
   }
   function renderStoryPage(index) {
+    storyDialog.classList.remove('traveling');
     stopStoryNotes();
     const english=appSettings.lang==='on';
     const last=index===storyPages.length-1;
@@ -5273,7 +5276,7 @@ function recordPracticeChord(def,sequence,plan){
   const mantaBeat = 60 / 80, mantaBar = 4 * mantaBeat;
   const mantaIntro = [
     ['レイ「なんだ、お前は。何をしにきた？」','Rei: “Who are you? What brings you here?”'],
-    ['コーラル「あのー、もしよかったらでいいんですけどー、私と一緒にバンドをやりませんか？　なんか、目が怖い・・。」','Coral: “Um, would you maybe like to join my band? Your eyes are a little scary…”'],
+    ['コーラル「あのー、もしよかったらでいいんですけどー、私と一緒にバンドをやりませんか？　なんか、目が赤くなってて怖い・・。」','Coral: “Um, would you maybe like to join my band? Your eyes have turned red… It’s kind of scary.”'],
     ['レイ「この私と一緒にバンドがやりたいだなんて、大した度胸だな、お前にその資格があるか、試してやろう。」','Rei: “You have some nerve asking me to join your band. Let’s see if you’re worthy.”'],
     ['レイ「私がキーボードで弾いた音をお前のギターで弾いてみるがいい！」','Rei: “Play back the notes from my keyboard on your guitar!”']
   ];
@@ -5397,6 +5400,7 @@ function recordPracticeChord(def,sequence,plan){
     withStoryImage(mantaArt.arrival,mantaArrival);
   }
   function mantaScene(art,line,images=mantaArt){
+    storyDialog.classList.remove('traveling');
     manta.mode='story';
     storyTitle.textContent=formText('マンタの国','Manta Kingdom');
     setStorySkip(null);storyQuestion.hidden=true;
@@ -5405,12 +5409,11 @@ function recordPracticeChord(def,sequence,plan){
   }
   function travelToKingdom(begin){
     const request=++storyImageRequest;
-    storyDialog.close();
-    const main=document.querySelector('main');
-    main.inert=true;
+    storyDialog.classList.add('traveling');
+    storyActions.replaceChildren();
+    storyCaption.textContent=formText('移動中・・・','Traveling…');
     setTimeout(()=>{
-      main.inert=false;
-      if(request===storyImageRequest && !welcomeDialog.open)begin();
+      if(request===storyImageRequest && storyDialog.open)begin();
     },1000);
   }
   function mantaChoice(ja,en,fn,primary=false){storyAction(formText(ja,en),fn,primary);}
@@ -5500,13 +5503,13 @@ function recordPracticeChord(def,sequence,plan){
     mantaReplay.textContent=formText('もう一度聴く','Listen again');
   }
   function mantaBattle(){
-    stopArcadeAudio();mantaBoard('battle');
+    stopArcadeAudio();mantaBoard('battle');battleAgain.textContent=formText('もう１回','Replay');
     const ctx=ensureAudio();
     clockUsers.add(manta);manta.origin=ctx.currentTime+.09;manta.tick=0;
     mantaStage(0);mantaPump();manta.clock=setInterval(mantaPump,35);
   }
   function mantaStage(stage){
-    Object.assign(manta,{stage,deck:mantaDeck(stage),index:0,cursor:0,misses:0,marks:'',phase:'intro',deadline:0});
+    Object.assign(manta,{stage,deck:mantaDeck(stage),index:0,cursor:0,misses:0,phase:'intro',deadline:0});
     mantaOK.hidden=false;
     mantaSpeech.textContent=formText('レイ「'+mantaPrompts[stage][0]+'」','Rei: “'+mantaPrompts[stage][1]+'”');
     mantaPopup.showModal();mantaOK.focus();mantaDraw();
@@ -5530,6 +5533,8 @@ function recordPracticeChord(def,sequence,plan){
   window.addEventListener('resize',()=>requestAnimationFrame(mantaViewport));
   function mantaDraw(){
     const echo=manta.mode==='echo', notes=echo?mantaEcho:manta.deck[manta.index];
+    battleAgain.hidden=echo || manta.clearAnswersAt!=null || !['listen','answer','mistake'].includes(manta.phase);
+    battleAgain.disabled=manta.phase==='mistake'||manta.paused===true;
     positions.forEach(p=>p.cell.classList.remove('manta-hint','manta-first'));
     if(echo) new Set(notes).forEach(pitch=>mantaPoint(pitch)?.cell.classList.add('manta-hint'));
     else if(manta.stage<2) mantaScales[manta.stage].forEach(n=>mantaPoint(n)?.cell.classList.add('manta-hint'));
@@ -5537,20 +5542,20 @@ function recordPracticeChord(def,sequence,plan){
     mantaViewport();
     if(echo)mantaReplay.disabled=manta.phase!=='answer';
     mantaStatus.textContent=echo?formText('光っているフレットを順番に弾いてね♪','Play each highlighted fret in order♪')+' '+manta.cursor+'/7':
-      formText('第','Round ')+(manta.stage+1)+'/4　'+manta.index+'/'+manta.deck.length+'　'+manta.marks;
+      formText('第','Round ')+(manta.stage+1)+'/4　'+manta.index+'/'+manta.deck.length+'　'+'❌'.repeat(manta.misses);
   }
   function mantaNextBar(now){
     return manta.origin+Math.max(0,Math.ceil((now+.035-manta.origin)/mantaBar))*mantaBar;
   }
-  function mantaSchedule(){
+  function mantaSchedule(remaining=null,earliest=0){
     if(manta?.mode!=='battle'||manta.phase!=='ready')return;
     const now=ensureAudio().currentTime;
-    const start=mantaNextBar(now);
+    const start=mantaNextBar(Math.max(now,earliest-.035));
     const notes=manta.deck[manta.index],step=manta.stage<2?mantaBeat:mantaBeat/2;
     manta.phase='listen';manta.cursor=0;
     manta.clearAnswersAt=start;
-    manta.deadline=start+4*mantaBar;
     manta.answerAt=start+notes.length*step;
+    manta.deadline=remaining===null?start+4*mantaBar:manta.answerAt+remaining;
     mantaKeyboard(notes,start,step);mantaDraw();
   }
   function mantaPump(){
@@ -5599,7 +5604,7 @@ function recordPracticeChord(def,sequence,plan){
     },1000);
   }
   function mantaResult(won){
-    mantaSilence(won);
+    battleAgain.hidden=true;mantaSilence(won);
     if(won){showBattleVictory(mantaArt.friend,()=>mantaDialogue('friend',0),true);return;}
     mantaReleaseAnswer();mantaEffect('end');
     returnToStory(mantaArt.loss,()=>{
@@ -5632,7 +5637,7 @@ function recordPracticeChord(def,sequence,plan){
     const notes=manta.deck[manta.index];
     const cell=(position||mantaPoint(pitch))?.cell;
     if(pitch!==notes[manta.cursor]){
-      manta.marks+='❌';manta.cursor=0;
+      manta.cursor=0;
       cell?.classList.add('manta-error');
       const lost=++manta.misses===3;
       manta.phase=lost?'lost':'mistake';
@@ -5646,10 +5651,10 @@ function recordPracticeChord(def,sequence,plan){
       return;
     }
     cell?.classList.add('manta-correct');
-    manta.misses=0; manta.cursor++;
+    manta.cursor++;
     if(manta.cursor!==notes.length)return;
     showBattleCorrect();
-    manta.misses=0;manta.marks='⭕️'.repeat(manta.index+1);manta.deadline=0;
+    manta.misses=0;manta.deadline=0;
     if(++manta.index===manta.deck.length){
       const victory=manta.stage===3;
       manta.phase='finished';mantaDraw();
@@ -5996,19 +6001,25 @@ function recordPracticeChord(def,sequence,plan){
   "feast": "./images/fin/feast.jpg"
 };
   const finScore=[{"start": 1, "bars": 2, "notes": [[51, 0, 24], [55, 24, 6], [56, 30, 6], [58, 36, 6], [53, 42, 42]]}, {"start": 4, "bars": 4, "notes": [[67, 12, 6], [64, 18, 6], [67, 24, 6], [66, 36, 6], [63, 48, 6], [64, 60, 6], [62, 72, 6], [62, 78, 6], [62, 84, 6], [61, 96, 6], [61, 102, 6], [61, 108, 6], [60, 120, 6], [60, 126, 6], [60, 132, 6], [59, 144, 6], [64, 150, 6], [60, 156, 6], [64, 162, 6], [59, 168, 6]]}, {"start": 9, "bars": 2, "notes": [[52, 0, 12], [62, 12, 6], [61, 18, 6], [60, 24, 6], [59, 30, 18], [55, 48, 6], [54, 54, 6], [62, 60, 6], [50, 66, 6], [49, 72, 24]]}, {"start": 12, "bars": 2, "notes": [[64, 0, 6], [63, 6, 6], [62, 12, 6], [61, 18, 6], [60, 24, 6], [65, 30, 6], [64, 36, 6], [63, 42, 6], [64, 48, 6], [63, 54, 6], [62, 60, 6], [61, 66, 6], [60, 72, 6], [61, 78, 6], [62, 84, 6], [63, 90, 6]]}, {"start": 15, "bars": 2, "notes": [[40, 0, 6], [40, 12, 6], [40, 24, 6], [40, 48, 3], [40, 54, 3], [43, 60, 9], [45, 69, 3]]}, {"start": 18, "bars": 2, "notes": [[43, 0, 6], [43, 6, 6], [46, 12, 6], [47, 18, 6], [50, 24, 6], [50, 30, 6], [52, 36, 6], [50, 42, 6], [48, 48, 6], [48, 54, 6], [51, 60, 6], [52, 66, 6], [55, 72, 6], [55, 78, 6], [57, 84, 6], [55, 90, 6]]}, {"start": 21, "bars": 2, "notes": [[66, 8, 8], [69, 16, 8], [67, 24, 8], [66, 32, 8], [61, 40, 8], [59, 48, 8], [61, 56, 8], [62, 64, 8], [57, 72, 24]]}, {"start": 24, "bars": 2, "notes": [[50, 0, 8], [51, 8, 8], [62, 16, 8], [57, 24, 36], [55, 60, 6], [58, 66, 6], [57, 72, 8], [55, 80, 8], [48, 88, 8]]}, {"start": 27, "bars": 2, "notes": [[40, 0, 18], [42, 18, 6], [44, 24, 6], [47, 30, 6], [52, 36, 6], [50, 42, 18], [47, 60, 6], [54, 66, 12], [47, 78, 6], [50, 84, 6], [52, 90, 6]]}, {"start": 30, "bars": 2, "notes": [[58, 0, 12], [57, 12, 6], [62, 18, 6], [61, 24, 12], [61, 54, 6], [63, 60, 6], [64, 66, 6], [61, 72, 6], [63, 78, 6], [59, 84, 6], [53, 90, 6]]}, {"start": 33, "bars": 2, "notes": [[49, 0, 6], [44, 6, 6], [49, 12, 6], [52, 18, 6], [56, 24, 6], [49, 30, 6], [52, 36, 6], [56, 42, 6], [61, 48, 6], [52, 54, 6], [56, 60, 6], [61, 66, 6], [64, 72, 6], [56, 78, 6], [61, 84, 6], [64, 90, 6]]}, {"start": 36, "bars": 2, "notes": [[40, 0, 6], [50, 6, 6], [49, 12, 6], [47, 18, 6], [49, 24, 6], [44, 30, 12], [47, 42, 6], [45, 48, 12], [47, 60, 6], [46, 66, 12], [47, 78, 6], [47, 84, 12]]}, {"start": 39, "bars": 2, "notes": [[45, 0, 6], [48, 6, 6], [50, 12, 6], [52, 18, 6], [55, 24, 6], [48, 30, 6], [50, 36, 6], [52, 42, 6], [55, 48, 6], [57, 54, 6], [50, 60, 6], [52, 66, 6], [55, 72, 6], [57, 78, 6], [60, 84, 6], [62, 90, 6]]}, {"start": 42, "bars": 2, "notes": [[53, 0, 6], [54, 6, 6], [53, 12, 6], [54, 18, 6], [56, 24, 6], [54, 30, 6], [56, 36, 6], [58, 42, 6], [56, 48, 6], [58, 54, 6], [59, 60, 6], [58, 66, 6], [59, 72, 6], [61, 78, 6], [59, 84, 6], [58, 90, 6]]}, {"start": 45, "bars": 2, "notes": [[53, 0, 12], [55, 12, 6], [53, 18, 12], [48, 30, 18], [53, 48, 6], [53, 54, 6], [55, 60, 6], [53, 66, 6], [48, 72, 12]]}, {"start": 48, "bars": 2, "notes": [[63, 0, 6], [65, 6, 6], [63, 12, 6], [58, 18, 6], [63, 24, 24], [63, 60, 6], [65, 66, 6], [63, 72, 6], [65, 78, 6], [68, 84, 12]]}, {"start": 51, "bars": 2, "notes": [[66, 0, 6], [69, 6, 6], [64, 12, 6], [59, 18, 6], [59, 24, 12], [61, 36, 6], [62, 42, 6], [61, 48, 6], [59, 54, 6], [61, 60, 12]]}, {"start": 54, "bars": 2, "notes": [[50, 0, 6], [55, 6, 6], [60, 12, 6], [50, 18, 6], [55, 24, 6], [60, 30, 6], [62, 36, 12], [50, 48, 6], [55, 54, 6], [60, 60, 6], [50, 66, 6], [55, 72, 6], [60, 78, 6], [62, 84, 12]]}, {"start": 57, "bars": 2, "notes": [[52, 0, 6], [52, 6, 6], [54, 12, 6], [52, 18, 6], [55, 24, 6], [52, 30, 6], [57, 36, 6], [56, 42, 6], [52, 48, 6], [52, 54, 6], [54, 60, 6], [52, 66, 6], [55, 72, 6], [52, 78, 6], [57, 84, 6], [56, 90, 6]]}, {"start": 60, "bars": 2, "notes": [[48, 0, 6], [50, 18, 6], [51, 24, 6], [47, 42, 6], [48, 48, 6], [50, 54, 6], [51, 60, 6], [56, 66, 6], [55, 72, 12]]}, {"start": 63, "bars": 2, "notes": [[53, 0, 12], [57, 12, 6], [60, 24, 6], [59, 30, 6], [57, 36, 6], [58, 48, 24], [59, 72, 24]]}, {"start": 66, "bars": 2, "notes": [[43, 0, 6], [46, 12, 6], [48, 24, 12], [43, 42, 6], [46, 54, 6], [49, 66, 6], [48, 72, 12]]}, {"start": 69, "bars": 2, "notes": [[71, 0, 6], [66, 6, 6], [64, 12, 6], [59, 18, 6], [64, 24, 6], [66, 30, 6], [71, 36, 6], [66, 42, 6], [64, 48, 6], [59, 54, 6], [64, 60, 6], [66, 66, 6], [71, 72, 12]]}, {"start": 72, "bars": 2, "notes": [[52, 0, 18], [52, 18, 18], [56, 36, 6], [54, 42, 6], [59, 48, 6], [61, 54, 42]]}, {"start": 75, "bars": 2, "notes": [[59, 0, 6], [55, 6, 6], [57, 12, 6], [59, 18, 6], [62, 24, 6], [60, 30, 6], [60, 36, 6], [64, 42, 6], [62, 48, 6], [62, 54, 6], [67, 60, 6], [66, 66, 6], [67, 72, 24]]}, {"start": 78, "bars": 2, "notes": [[57, 0, 6], [60, 6, 6], [64, 12, 6], [69, 18, 6], [71, 24, 6], [64, 30, 6], [60, 36, 6], [71, 42, 6], [72, 48, 6], [64, 54, 6], [60, 60, 6], [72, 66, 6], [66, 72, 6], [62, 78, 6], [57, 84, 6], [66, 90, 6]]}, {"start": 81, "bars": 2, "notes": [[62, 12, 6], [65, 24, 6], [64, 30, 6], [62, 36, 6], [61, 48, 6], [62, 54, 6], [64, 60, 6], [62, 72, 12]]}, {"start": 84, "bars": 2, "notes": [[60, 0, 48], [67, 48, 6], [65, 54, 42]]}];
-  const finLines={"gate": [["コーラル「イルカさん、どうしたんですか？」", "Coral: “What happened to you?”"], ["レイ「ケガしているみたい。大丈夫ですか？」", "Rei: “You look hurt. Are you all right?”"], ["オクタ「うちのお城で休んでいきなよ。」", "Octa: “Come rest at my castle.”"], ["イルカ「いや、ご親切にありがとう。でもわたしは急いで国に帰らなければならないのです。お嬢様に早くお伝えしなければ・・。」", "Dolphin: “That’s very kind, but I must hurry home. I have to tell the princess…”"], ["レイ「伝えるって、何を？」", "Rei: “Tell her what?”"], ["イルカ「実は、わたしたちのお嬢様は楽器を弾くのが大好きで、特にベースがお気に入りなのでございます。」", "Dolphin: “Our princess loves playing music. The bass is her favorite instrument.”"], ["オクタ「なんと、、さっそく見つかったよ。ベーシストが。」", "Octa: “Wait, that was quick! We’ve already found a bassist!”"], ["コーラル「それで、それで？」", "Coral: “And then? What happened?”"], ["イルカ「お嬢様が、最近ベースの低音に何か変なノイズが混じって聞こえる、とおっしゃいまして・・。」", "Dolphin: “Lately, she’s been hearing a strange noise mixed in with the low notes of her bass.”"], ["イルカ「お嬢様の見立てでは、北の海底火山に何か起きているのではないか、ということで侍従の私が調べに行くことになったのです。」", "Dolphin: “She suspected something was stirring at the undersea volcano to the north. As her steward, I went to investigate.”"], ["イルカ「その途中で、なにやらとんでもないものに遭遇しまして、、」", "Dolphin: “On my way there, I came upon something terrible…”"], ["コーラル/レイ「もしかして、、」", "Coral and Rei: “Could it be…?”"], ["イルカ「マッコウクジラに似た巨大な怪物が、海底で何やら妖しげな波動を巻き起こしていたのです。」", "Dolphin: “A gigantic creature, much like a sperm whale, was sending sinister waves across the seabed.”"], ["イルカ「私は少し離れたところにいたのですが、そのパワーに触れてケガをしてしまいました。」", "Dolphin: “I kept my distance, but one of those waves struck me.”"], ["コーラル「それが、ダイオウイカ大王が言っていたグッジーラなんじゃないかな。」", "Coral: “I wonder if that was Gudzilla, the monster King Squid told us about.”"], ["レイ「絶対、そうだよ！」", "Rei: “It has to be!”"], ["オクタ「何、何、グッジーラ！？」", "Octa: “Wait, what? Gudzilla?!”"], ["レイ「あなたもさっきまで、グッジーラの催眠術にかかって狂ったようにドラム叩いてたわよ。」", "Rei: “Gudzilla had you hypnotized too. You were drumming like mad just a little while ago!”"], ["オクタ「アジャパー！！？？」", "Octa: “I was doing WHAT?!”"], ["コーラル「とにかく、イルカさんと一緒にイルカの国に行こう！」", "Coral: “Come on, let’s go with him to the Dolphin Kingdom!”"]], "arrival": [["イルカの門番「先生、たいへんです。お姫様が、、、」", "Guard: “Sir, thank goodness you’re back! The princess, she’s…”"], ["侍従のイルカ「みなさん、早くお城へ参りましょう。」", "Steward: “Quickly, everyone, to the castle.”"]], "machine": [["侍従のイルカ「お嬢様、どうなさったのですか、お嬢様！」", "Steward: “Your Highness! What’s the matter? Your Highness!”"], ["フィン「ちょっと、じい、邪魔しないでよ。」", "Finn: “Oh, let me work, will you?”"], ["コーラル「あの赤い目は・・、グッジーラの催眠術にかかってるよー！」", "Coral: “Those red eyes… Gudzilla’s hypnotized her!”"], ["オクタ「あたしのドラムで目を覚まさしてやるわ！」", "Octa: “I’ll wake her up with my drums!”"], ["レイ「まずは、落ち着いて話をしてみましょうよ。」", "Rei: “Let’s try talking to her first.”"]], "invite": [["レイ「あのー、ちょっとすみません。お話してもよろしいですか？」", "Rei: “Excuse me. Could we talk to you for a moment?”"], ["フィン「なによ、あなたたちは。ふーん、楽器を持っているところを見ると、みんなミュージシャンなの？」", "Finn: “Who are you? Hm. With those instruments, I take it you’re musicians?”"], ["コーラル「そうだよ。あなたに私たちのバンドに参加してもらって、この海の世界をもっとハッピーにするために音楽を奏でてほしいの。」", "Coral: “We are! We’d love you to join our band and make this ocean a happier place with our music.”"], ["フィン「はは、そんなことよりも、わたしは今、このサウンド・ジェネレーターの刺激的な低音がどこかの凄まじいパワーと共鳴している感覚に夢中なの。」", "Finn: “Ha! Listen to this sound generator. These thrilling low notes are resonating with some tremendous power out there. I can feel it!”"], ["レイ「あなたはグッジーラっていう悪の力に操られているのよ。目を覚まして！」", "Rei: “An evil force called Gudzilla is controlling you. Wake up!”"], ["フィン「なによ、それ。どうでもいいけど、わたしは邪魔をされるのが嫌いなの。」", "Finn: “What’s that supposed to mean? Whatever. I hate being interrupted.”"], ["コーラル「みんなでバンドしたほうが絶対楽しいよー！バンドやろーよ。」", "Coral: “It’s so much more fun playing together! Come join us.”"], ["フィン「まあ、久しぶりに他国のミュージシャンに会ったことだし、どんなものかちょっと試してあげるわ。」", "Finn: “Well, it’s been a while since I met musicians from another kingdom. Let’s see what you can do.”"]], "loss": [["フィン「音楽的な才能が足りないあなたたちとは、これ以上付き合ってられないわ。一人でサブベース音を共鳴させて遊んでいる方がましね。」", "Finn: “You haven’t got the musical talent to keep up with me. I’d rather play with these resonating sub-bass tones on my own.”"]], "welcome": [["フィン「あれ、私、何してたんだろう・・。」", "Finn: “Huh? What was I doing…?”"], ["侍従のイルカ「コーラル様ご一行がいらっしゃってますよ。」", "Steward: “Lady Coral and her friends are here to see you.”"], ["フィン「ようこそイルカの国へ。見たところ、あなた達ミュージシャンでしょ。私、ベースを弾くのが大好きだから、大歓迎よ！さっそくセッションしましょ♪」", "Finn: “Welcome to the Dolphin Kingdom! You’re musicians, aren’t you? I love playing bass. I’m so glad you’re here! Let’s jam♪”"]], "quartet": [["コーラル・レイ・オクタ・フィンのセッション♪", "Coral, Rei, Octa and Finn’s session♪"]], "feast": [["コーラル「フィンさん、私たちと一緒にバンドやってくれる？」", "Coral: “Finn, would you like to join our band?”"], ["フィン「喜んで参加させていただくわ。ドラムのあなた、すごくいいね。名前なんていうの？」", "Finn: “I’d be delighted! And you on drums, you’re terrific. What’s your name?”"], ["オクタ「あたしはオクタだよ。あたいはドラマー♪ヤクザなドラマー♪、なんてね（笑）」", "Octa: “I’m Octa! I’m a drummer♪ A rough-and-tumble drummer♪ Just kidding!”"], ["レイ「まだ自己紹介していなかったね。私はレイ。で、こっちがコーラル。」", "Rei: “We never did introduce ourselves! I’m Rei, and this is Coral.”"], ["コーラル「よろしくね。」", "Coral: “It’s great to have you with us!”"]]};
+  const finLines={"gate": [["コーラル「イルカさん、どうしたんですか？」", "Coral: “What happened to you?”"], ["レイ「ケガしているみたい。大丈夫ですか？」", "Rei: “You look hurt. Are you all right?”"], ["オクタ「うちのお城で休んでいきなよ。」", "Octa: “Come rest at my castle.”"], ["イルカ「いや、ご親切にありがとう。でもわたしは急いで国に帰らなければならないのです。お嬢様に早くお伝えしなければ・・。」", "Dolphin: “That’s very kind, but I must hurry home. I have to tell the princess…”"], ["レイ「伝えるって、何を？」", "Rei: “Tell her what?”"], ["イルカ「実は、わたしたちのお嬢様は楽器を弾くのが大好きで、特にベースがお気に入りなのでございます。」", "Dolphin: “Our princess loves playing music. The bass is her favorite instrument.”"], ["オクタ「なんと、、さっそく見つかったよ。ベーシストが。」", "Octa: “Wait, that was quick! We’ve already found a bassist!”"], ["コーラル「それで、それで？」", "Coral: “And then? What happened?”"], ["イルカ「お嬢様が、最近ベースの低音に何か変なノイズが混じって聞こえる、とおっしゃいまして・・。」", "Dolphin: “Lately, she’s been hearing a strange noise mixed in with the low notes of her bass.”"], ["イルカ「お嬢様の見立てでは、北の海底火山に何か起きているのではないか、ということで侍従の私が調べに行くことになったのです。」", "Dolphin: “She suspected something was stirring at the undersea volcano to the north. As her steward, I went to investigate.”"], ["イルカ「その途中で、なにやらとんでもないものに遭遇しまして、、」", "Dolphin: “On my way there, I came upon something terrible…”"], ["コーラル/レイ「もしかして、、」", "Coral and Rei: “Could it be…?”"], ["イルカ「マッコウクジラに似た巨大な怪物が、海底で何やら妖しげな波動を巻き起こしていたのです。」", "Dolphin: “A gigantic creature, much like a sperm whale, was sending sinister waves across the seabed.”"], ["イルカ「私は少し離れたところにいたのですが、そのパワーに触れてケガをしてしまいました。」", "Dolphin: “I kept my distance, but one of those waves struck me.”"], ["コーラル「それが、ダイオウイカ大王が言っていたグッジーラなんじゃないかな。」", "Coral: “I wonder if that was Gudzilla, the monster King Squid told us about.”"], ["レイ「絶対、そうだよ！」", "Rei: “It has to be!”"], ["オクタ「何、何、グッジーラ！？」", "Octa: “Wait, what? Gudzilla?!”"], ["レイ「あなたもさっきまで、グッジーラの催眠術にかかって狂ったようにドラム叩いてたわよ。」", "Rei: “Gudzilla had you hypnotized too. You were drumming like mad just a little while ago!”"], ["オクタ「アジャパー！！？？」", "Octa: “I was doing WHAT?!”"], ["コーラル「とにかく、イルカさんと一緒にイルカの国に行こう！」", "Coral: “Come on, let’s go with him to the Dolphin Kingdom!”"]], "arrival": [["イルカの門番「先生、たいへんです。お姫様が、、、」", "Guard: “Sir, thank goodness you’re back! The princess, she’s…”"], ["侍従のイルカ「みなさん、早くお城へ参りましょう。」", "Steward: “Quickly, everyone, to the castle.”"]], "machine": [["侍従のイルカ「お嬢様、どうなさったのですか、お嬢様！」", "Steward: “Your Highness! What’s the matter? Your Highness!”"], ["フィン「ちょっと、じい、邪魔しないでよ。」", "Finn: “Oh, let me work, will you?”"], ["コーラル「あの赤い目は・・、グッジーラの催眠術にかかってるよー！」", "Coral: “Those red eyes… Gudzilla’s hypnotized her!”"], ["オクタ「あたしのドラムで目を覚まさしてやるわ！」", "Octa: “I’ll wake her up with my drums!”"], ["レイ「まずは、落ち着いて話をしてみましょうよ。」", "Rei: “Let’s try talking to her first.”"]], "invite": [["レイ「あのー、ちょっとすみません。お話してもよろしいですか？」", "Rei: “Excuse me. Could we talk to you for a moment?”"], ["フィン「なんなの、あなた達は。ふーん、楽器を持っているところを見ると、みんなミュージシャンなの？」", "Finn: “Who are you? Hm. With those instruments, I take it you’re musicians?”"], ["コーラル「そうだよ。あなたにもバンドに参加してもらって、私たちの音楽でこの海をもっとハッピーな世界にしたいの。」", "Coral: “We are! We’d love you to join our band and make this ocean a happier place with our music.”"], ["フィン「はは、そんなことよりも、わたしは今、このサウンド・ジェネレーターの刺激的な低音がどこかの凄まじいパワーと共鳴している感覚に夢中なの。」", "Finn: “Ha! Listen to this sound generator. These thrilling low notes are resonating with some tremendous power out there. I can feel it!”"], ["レイ「あなたはグッジーラっていう悪の力に操られているのよ。目を覚まして！」", "Rei: “An evil force called Gudzilla is controlling you. Wake up!”"], ["フィン「何それ？どうでもいいけど、わたしは邪魔をされるのが嫌いなの。」", "Finn: “What’s that supposed to mean? Whatever. I hate being interrupted.”"], ["コーラル「みんなでバンドしたほうが絶対楽しいよー！バンドやろーよ。」", "Coral: “It’s so much more fun playing together! Come join us.”"], ["フィン「まあ、久しぶりに他国のミュージシャンに会ったことだし、どんなものかちょっと試してあげるわ。」", "Finn: “Well, it’s been a while since I met musicians from another kingdom. Let’s see what you can do.”"]], "loss": [["フィン「その程度の才能じゃ、これ以上付き合ってられないわ。一人でサウンド・ジェネレーターで遊んでる方がましね。」", "Finn: “If that’s the best you can do, I’m done here. I’d rather play with my sound generator on my own.”"]], "welcome": [["フィン「あれ、私、何してたんだろう・・。」", "Finn: “Huh? What was I doing…?”"], ["侍従のイルカ「コーラル様ご一行がいらっしゃってますよ。」", "Steward: “Lady Coral and her friends are here to see you.”"], ["フィン「ようこそイルカの国へ。見たところ、あなた達ミュージシャンでしょ。私、ベースを弾くのが大好きだから、大歓迎よ！さっそくセッションしましょ♪」", "Finn: “Welcome to the Dolphin Kingdom! You’re musicians, aren’t you? I love playing bass. I’m so glad you’re here! Let’s jam♪”"]], "quartet": [["コーラル・レイ・オクタ・フィンのセッション♪", "Coral, Rei, Octa and Finn’s session♪"]], "feast": [["コーラル「フィンさん、私たちと一緒にバンドやってくれる？」", "Coral: “Finn, would you like to join our band?”"], ["フィン「喜んで参加させていただくわ。ドラムのあなた、すごくいいね。名前なんていうの？」", "Finn: “I’d be delighted! And you on drums, you’re terrific. What’s your name?”"], ["オクタ「あたしはオクタだよ。あたいはドラマー♪ヤクザなドラマー♪、なんてね（笑）」", "Octa: “I’m Octa! I’m a drummer♪ A rough-and-tumble drummer♪ Just kidding!”"], ["レイ「まだ自己紹介していなかったね。私はレイ。で、こっちがコーラル。」", "Rei: “We never did introduce ourselves! I’m Rei, and this is Coral.”"], ["コーラル「よろしくね。」", "Coral: “It’s great to have you with us!”"]]};
   const finBar=2.4, finLoop=2*finBar, finTick=0.6/12;
   let fin=null;
-  const finAgain=document.createElement('button');
-  finAgain.type='button';finAgain.className='fin-repeat';finAgain.hidden=true;
-  finAgain.addEventListener('click',()=>{
+  const battleAgain=document.createElement('button');
+  battleAgain.type='button';battleAgain.className='battle-repeat';battleAgain.hidden=true;
+  battleAgain.addEventListener('click',()=>{
+    if(manta?.mode==='battle'){
+      mantaPump();
+      if(manta.mode!=='battle'||manta.paused||manta.clearAnswersAt!=null||!['listen','answer'].includes(manta.phase))return;
+      const remaining=manta.deadline-Math.max(ensureAudio().currentTime,manta.answerAt);
+      manta.phase='ready';mantaSchedule(remaining,manta.answerAt);return;
+    }
     finPump();
     if(manta?.mode!=='fin'||!['listen','answer'].includes(fin?.phase))return;
     const now=audioContext.currentTime;
     const remaining=fin.deadline-Math.max(now,fin.answerAt);
     finQueue(Math.max(0,fin.end-now-.001),remaining);
   });
-  statusBox.append(finAgain);
+  statusBox.append(battleAgain);
   const battleCorrect=document.createElement('span');
   battleCorrect.className='battle-correct-notice';
   statusBox.append(battleCorrect);
@@ -6066,7 +6077,7 @@ function recordPracticeChord(def,sequence,plan){
     }
   }
   function finStop(){
-    finAgain.hidden=true;
+    battleAgain.hidden=true;
     if(!fin)return;
     clearInterval(fin.clock);clockUsers.delete(fin);
     if(fin.loop){fin.loop.stop();fin.loop.disconnect();fin.loop=null;}
@@ -6075,14 +6086,14 @@ function recordPracticeChord(def,sequence,plan){
     fin.notes=[];
   }
   function finBattle(){
-    finAgain.textContent=formText('もう1回','Replay');finAgain.hidden=true;
+    battleAgain.textContent=formText('もう1回','Replay');battleAgain.hidden=true;
     finStop();octaStop();stopArcadeAudio();mantaBoard('fin');
     document.body.classList.add('fin-battle');
     mantaPortrait.alt=formText('ベースを弾くフィン','Finn playing bass');
     fin={deck:[finScore[0],...shuffleMelodies(finScore.slice(2)),finScore[1]],index:0,phase:'intro',errors:0,notes:[]};
     mantaStatus.textContent='1/28';
-    finPrompt('フィン「そこの赤いの、ちょっとドラムを叩いてみてよ。」','Finn: “Hey, you in red. Play me a beat.”','>','>',()=>{
-      finPrompt('オクタ「ムキーッ！！”赤いの”って、何よ！こうなったら私のビートで目を覚まさせてあげるわ。覚悟しなさい！」','Octa: “Grr! Who are you calling ‘you in red’? My beat will wake you up. Get ready!”','ドラムを叩く','Play the drums',()=>finPlayDrums(false));
+    finPrompt('フィン「そこの赤い子、ちょっとドラムを叩いてみてよ。」','Finn: “Hey, kid in red. Play me a beat.”','>','>',()=>{
+      finPrompt('オクタ「ムキーッ！！”赤い子”って何！こうなったら、あたしのビートで目を覚まさせてやる。覚悟しなさい！」','Octa: “Grr! Who are you calling ‘kid in red’?! My beat will wake you up. Get ready!”','ドラムを叩く','Play the drums',()=>finPlayDrums(false));
     });
   }
   async function finPlayDrums(resume){
@@ -6109,8 +6120,8 @@ function recordPracticeChord(def,sequence,plan){
   function finStartPrompt(){
     fin.phase='prompt';finClearHints();finStatus();
     const last=fin.index===27;
-    finPrompt(last?'フィン「なかなかやるじゃないの。ドラムのビートもいい感じだしね。それじゃあ、これは正解できるかしら？最後の1問は4小節メロディーよ。」':'フィン「私が弾くメロディを、ギターやキーボードで弾いてみてごらん。フフッ・・。」',
-      last?'Finn: “Not bad! I like that drum beat, too. Can you get this one? The last melody is four bars long.”':'Finn: “Try playing my melody on guitar or keyboard. Heh…”','スタート','Start',()=>finQueue(finBar));
+    finPrompt(last?'フィン「なかなかやるじゃないの。ドラムのビートもいい感じだしね。それじゃあ、これは正解できるかしら？最後の1問は4小節メロディーよ。」':'フィン「私が弾くメロディを、ギターやMIDIキーボードで弾いてみてごらん。フフッ・・。」',
+      last?'Finn: “Not bad! I like that drum beat, too. Can you get this one? The last melody is four bars long.”':'Finn: “Try playing my melody on guitar or MIDI keyboard. Heh…”','スタート','Start',()=>finQueue(finBar));
   }
   // Find the narrowest contiguous fret window that contains every distinct pitch.
   // At equal widths prefer the lower position; use one fingering per pitch throughout.
@@ -6141,7 +6152,7 @@ function recordPracticeChord(def,sequence,plan){
     positions.forEach(p=>p.cell.classList.remove('manta-hint'));
   }
   function finQueue(wait,remaining=null){
-    finAgain.hidden=true;
+    battleAgain.hidden=true;
     const q=fin.deck[fin.index],now=ensureAudio().currentTime;
     const start=fin.origin+Math.max(0,Math.ceil((now+Math.max(.025,wait)-fin.origin)/finLoop))*finLoop;
     fin.phase='queued';fin.start=start;fin.cursor=0;fin.points=finFingering(q.notes);
@@ -6159,7 +6170,7 @@ function recordPracticeChord(def,sequence,plan){
     if(fin.phase==='count'&&now>=fin.origin+finBar){finStartPrompt();return;}
     if(fin.phase==='queued'&&now>=fin.start){
       fin.previousNotes=[];
-      fin.phase='listen';finAgain.hidden=false;finAgain.disabled=false;finClearHints();finViewport();
+      fin.phase='listen';battleAgain.hidden=false;battleAgain.disabled=false;finClearHints();finViewport();
       for(const p of fin.points.values())p.cell.classList.add('manta-hint');
       finStatus();
     }
@@ -6168,7 +6179,7 @@ function recordPracticeChord(def,sequence,plan){
     if(fin.phase==='mistake'&&now>=fin.retryAt){
       mantaClearAnswers();
       if(fin.errors>=5){finResult(false);return;}
-      fin.phase='answer';finAgain.disabled=false;
+      fin.phase='answer';battleAgain.disabled=false;
     }
     if(['answer','mistake'].includes(fin.phase)&&now>=fin.deadline)finResult(false);
   }
@@ -6178,19 +6189,19 @@ function recordPracticeChord(def,sequence,plan){
     if(!fin||manta.mode!=='fin'||fin.phase!=='answer')return;
     const q=fin.deck[fin.index],p=position||fin.points.get(pitch)||positions.find(v=>v.midi===pitch);
     if(pitch!==q.notes[fin.cursor][0]){
-      finAgain.disabled=true;fin.errors++;fin.cursor=0;fin.phase='mistake';fin.retryAt=audioContext.currentTime+1;
+      battleAgain.disabled=true;fin.errors++;fin.cursor=0;fin.phase='mistake';fin.retryAt=audioContext.currentTime+1;
       p?.cell.classList.add('manta-error');finStatus();return;
     }
     p?.cell.classList.add('manta-correct');
     if(++fin.cursor<q.notes.length)return;
-    finAgain.hidden=true;showBattleCorrect();
+    battleAgain.hidden=true;showBattleCorrect();
     if(fin.index===27){finResult(true);return;}
     fin.index++;fin.errors=0;
     if(fin.index===27){fin.phase='finalIntro';fin.promptAt=audioContext.currentTime+1;}
     else finQueue(0);
   }
   function finResult(win){
-    finAgain.hidden=true;
+    battleAgain.hidden=true;
     fin.phase='done';
     if(win){
       clearInterval(fin.clock);clockUsers.delete(fin);
