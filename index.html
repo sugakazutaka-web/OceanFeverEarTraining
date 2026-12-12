@@ -5917,12 +5917,12 @@ function recordPracticeChord(def,sequence,plan){
       if(phrase%16<8&&octaRhythms[q].includes(slot))octaHit('block',at);
     }
     const heard=octaHeard(), elapsed=(heard-octa.start)/octaStep-8;
-    if(octa.expected<octa.targets.length&&heard>octa.targets[octa.expected]+octaWindow){octaResult(false,true);return;}
+    if(octa.expected<octa.targets.length&&heard>octa.targets[octa.expected]+octaWindow){octaResult(false);return;}
     const completed=Math.floor(elapsed/16);
     if(completed>octa.completed && (elapsed<octa.totalTicks-8 || octa.expected===octa.targets.length)){
       octa.completed=completed;showBattleCorrect();
     }
-    if(elapsed>=octa.totalTicks-8){octaResult(octa.expected===octa.targets.length,true);return;}
+    if(elapsed>=octa.totalTicks-8){octaResult(octa.expected===octa.targets.length);return;}
     const q=octa.first+Math.floor(Math.max(0,elapsed)/16);
     const label=elapsed<0?formText('カウントイン','Count in'):
       (q+1)+'/22　'+(elapsed%16<8?formText('聴く','Listen'):formText('叩く','Tap'));
@@ -5932,24 +5932,23 @@ function recordPracticeChord(def,sequence,plan){
     if(!octa||octa.paused||manta.mode!=='octa')return;
     const heard=octaHeard(stamp),elapsed=(heard-octa.start)/octaStep-8;
     const target=octa.targets[octa.expected];
-    if(target!==undefined&&heard>target+octaWindow){octaResult(false,true);return;}
     if(target!==undefined&&Math.abs(heard-target)<=octaWindow){
       octa.expected++;octaHit('block',audioContext.currentTime);return;
     }
     if(elapsed>=0&&elapsed%16>=8&&elapsed<(octa.totalTicks-8))octaResult(false);
   }
-  function octaResult(win,timedOut=false){
+  function octaResult(win){
     if(win){
       clearInterval(octa.clock);clockUsers.delete(octa);
       showBattleVictory(octaArt.funk,()=>{octaDialogue('funk',0);octaRecording('funk',1);});
       return;
     }
-    octaStop();
-    showBattleLoss(octaArt.loss,()=>{
+    octaStop();mantaEffect('end');
+    returnToStory(octaArt.loss,()=>{
         octaScene('loss',['オクタ「そんなやわなリズム感じゃ、バンドなんかできないよー！ザ・ン・ネ・ン・デ・シ・タ。」\n\nコーラルとレイは、タコの近衛兵に追い出されてしまいました。','Octa: “You can’t play in a band with rhythm that soft! Too bad for you!”\n\nThe royal octopus guards chased Coral and Rei out of the castle.']);
         mantaChoice('もう一度挑戦する','Try again',()=>octaBattle(),true);
         mantaChoice('やめる','Quit',mantaEnd);
-    },timedOut);
+    });
   }
   async function octaRecording(name,delay,done){
     const state=octa,token=state.token,ctx=ensureAudio(),at=ctx.currentTime+delay;
