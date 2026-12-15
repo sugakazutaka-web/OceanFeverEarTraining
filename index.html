@@ -2090,7 +2090,7 @@ https://github.com/nodeca/pako/blob/main/LICENSE
       }
     }
 
-    function playCleanGuitar(midi, sustain = .56, volume = .35, scheduledTime, releaseSeconds = .065, onEnded) {
+    function playCleanGuitar(midi, sustain = .56, volume = .35, scheduledTime, releaseSeconds = .065, onEnded, minHold = 0) {
       if (document.hidden) return () => {};
       const ctx = ensureAudio();
       prepareCleanGuitar(ctx);
@@ -2122,7 +2122,7 @@ https://github.com/nodeca/pako/blob/main/LICENSE
       const stop = (fade = .055) => {
         if (stopped || remaining === 0) return;
         stopped = true;
-        const at = ctx.currentTime;
+        const at = minHold ? Math.max(ctx.currentTime, now + minHold) : ctx.currentTime;
         // Preserve a scheduled release (including future notes) without a gain jump.
         const gateStart = now + Math.max(.004, duration - releaseDuration);
         const gateLevel = volume * .21 * (at <= gateStart ? 1 : Math.max(0, (now + duration - at) / releaseDuration));
@@ -3507,7 +3507,7 @@ function recordPracticeChord(def,sequence,plan){
 
     let currentHeldPosition = null;
 
-    function startHeldNote(position) {
+    function startHeldNote(position, rhythmGuitar = false) {
       if (playingTimeoutId) {
         clearTimeout(playingTimeoutId);
         playingTimeoutId = null;
@@ -3523,7 +3523,10 @@ function recordPracticeChord(def,sequence,plan){
       currentHeldPosition = position;
 
       position.stopHeld?.();
-      position.stopHeld = play(position.midi, null);
+      // Keep even a quick rhythm tap audible over the band.
+      position.stopHeld = rhythmGuitar
+        ? playCleanGuitar(position.midi, null, .65, undefined, .065, undefined, .14)
+        : play(position.midi, null);
       
       if (game.phase === 'guess') {
         position.cell.classList.add('playing');
@@ -6597,6 +6600,10 @@ function recordPracticeChord(def,sequence,plan){
         mantaChoice('やめる','Quit',mantaEnd);
       } else if(scene==='reunion'){
         mantaChoice('サンゴの国に戻る','Return to the Coral Kingdom',()=>travelToKingdom(()=>mokoDialogue('king')),true);
+        // The preceding Next button occupies the same spot. Ignore a second tap.
+        const returnButton=storyActions.lastElementChild;
+        returnButton.disabled=true;
+        setTimeout(()=>{returnButton.disabled=false;},500);
       } else if(scene==='king'){
         mantaChoice('スタート画面に戻る','Back to start',mantaEnd,true);
       }
@@ -6609,8 +6616,8 @@ function recordPracticeChord(def,sequence,plan){
     octaRecording(track,0,()=>mokoDialogue(next));
   }
   function mokoInstructions(){
-    finPrompt('モコ・バンドの演奏に合わせてギターを弾いてください。曲は2回流れます。1回目から解答可能です。',
-      'Play guitar along with Moko’s band. You get two plays and can answer from the first one.','OK','OK',mokoBattle);
+    finPrompt('モコ・バンドの演奏に合わせてギターを弾いてください。ミスが4回以内なら勝ちです。チャンスは2回。1回目から解答できます。',
+      'Play along with Moko’s band. Finish the song with four mistakes or fewer to win. You can play on your first try and get a second if needed.','OK','OK',mokoBattle);
   }
 
   // SharpDressedMoco.mxl: seconds from the start of the count-in, MIDI pitch, duration.
@@ -6655,27 +6662,35 @@ function recordPracticeChord(def,sequence,plan){
       if(moko===state)finPrompt('曲を再生できませんでした。','Could not play the song.','再試行','Retry',mokoStart);
     }
   }
+  const mokoMissLimit=5;
+  function mokoMiss(state,count=1){
+    if(state.errors>=mokoMissLimit)return;
+    state.errors=Math.min(mokoMissLimit,state.errors+count);
+    mokoStatus(state);
+  }
   function mokoStatus(state){
     const misses=document.createElement('span');
     misses.textContent='❌'.repeat(state.errors);
     mantaStatus.replaceChildren(state.attempt+' / 2',misses);
-    misses.scrollLeft=misses.scrollWidth;
   }
   function mokoAttempt(state,attempt){
     const source=audioContext.createBufferSource();
     source.buffer=state.buffer;
-    source.connect(audioContext.destination);
+    const backing=audioContext.createGain();
+    backing.gain.value=.5;
+    source.connect(backing).connect(audioContext.destination);
     Object.assign(state,{attempt,source,start:audioContext.currentTime+.08,errors:0,cursor:0,guide:0});
     mokoStatus(state);
     source.onended=()=>{
       source.disconnect();
+      backing.disconnect();
       if(state!==moko || state.source!==source)return;
       mokoExpire(state,Infinity);
-      if(state.errors && attempt===1){
+      const won=state.errors<mokoMissLimit;
+      if(!won && attempt===1){
         mokoAttempt(state,2);
         return;
       }
-      const won=state.errors===0;
       const scene=won?'reunion':'loss';
       mokoStop();
       mantaReleaseAnswer();
@@ -6722,8 +6737,7 @@ function recordPracticeChord(def,sequence,plan){
       state.cursor++;
     }
     if(state.cursor!==first){
-      state.errors+=state.cursor-first;
-      mokoStatus(state);
+      mokoMiss(state,state.cursor-first);
     }
   }
   function mokoTap(pos,stamp){
@@ -6731,14 +6745,13 @@ function recordPracticeChord(def,sequence,plan){
     if(!state?.source || pos.fret>4)return;
     const time=octaHeard(stamp)-state.start;
     if(time<0)return;
-    startHeldNote(pos);
+    startHeldNote(pos,true);
     mokoExpire(state,time);
     const note=state.notes[state.cursor];
     const onBeat=note && Math.abs(time-note.at)<=octaWindow+1e-6;
     if(onBeat)state.cursor++;
     if(!onBeat || note.pitch!==pos.midi){
-      state.errors++;
-      mokoStatus(state);
+      mokoMiss(state);
     }
   }
   document.addEventListener('visibilitychange',()=>{
