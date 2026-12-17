@@ -6402,8 +6402,8 @@ function recordPracticeChord(def,sequence,plan){
             "Rei: “She’s clinging to the fin of my manta cape! Too cute! Let’s let her join us!”"
         ],
         [
-            "コーラル「うん、みんなはどう思う？」",
-            "Coral: “Okay, what do you all think?”"
+            "コーラル「うん、フィンとオクタはどう思う？」",
+            "Coral: “Okay! Finn, Octa, what do you think?”"
         ],
         [
             "フィン「私は構わないよ。ギターがもう一人いればバンド・サウンドに厚みが出ていいんじゃない？」",
@@ -6576,14 +6576,24 @@ function recordPracticeChord(def,sequence,plan){
   finLines.feast.push(...mokoLines.feast);
   const mokoNext = {
     warning:'resonance', resonance:'magic', encounter:'gate', gate:'guitar',
-    guitar:'session', joined:'shard', shard:'spell'
+    guitar:'session', joined:'shard'
   };
   function mokoBegin(){
     rememberCountry('moko');
     if(!octa) octa={voices:new Set(),token:0};
     mokoDialogue('encounter');
   }
-  function mokoDialogue(scene,index=0){
+  function mokoShardNarration(){
+    storyImageRequest++;
+    setStorySkip(null);
+    storyPicture.style.display='none';
+    storyPicture.removeAttribute('src');
+    storyCaption.textContent=formText('モコはグッジーラの赤いかけらを拾ってしまった。','Moko picked up Gudzilla’s red shard.');
+    storyActions.replaceChildren();
+    storyAction('>',()=>mokoDialogue('spell'),true);
+    showPopupFromTop(storyDialog,storyTitle);
+  }
+  function mokoDialogue(scene,index=0,retrySong=0){
     const art = ({quiet:'magic',joined:'session'})[scene] || scene;
     withStoryImage(mokoArt[art],()=>{
       const lines=mokoLines[scene];
@@ -6613,10 +6623,12 @@ function recordPracticeChord(def,sequence,plan){
         mantaChoice('イルカの国を出発する','Leave the Dolphin Kingdom',()=>travelToKingdom(mokoBegin),true);
       } else if(scene==='session'){
         mantaChoice('演奏を始める','Start playing',()=>mokoMusic('quintet','joined'),true);
+      } else if(scene==='shard'){
+        storyAction('>',mokoShardNarration,true);
       } else if(scene==='spell'){
         storyAction('>',mokoInstructions,true);
       } else if(scene==='loss'){
-        mantaChoice('もう一度挑戦する','Try again',mokoBattle,true);
+        mantaChoice('もう一回挑戦する','Try again',()=>mokoBattle(retrySong),true);
         mantaChoice('やめる','Quit',mantaEnd);
       } else if(scene==='reunion'){
         mantaChoice('サンゴの国に戻る','Return to the Coral Kingdom',()=>travelToKingdom(()=>mokoDialogue('king')),true);
@@ -6650,7 +6662,7 @@ function recordPracticeChord(def,sequence,plan){
     svg.setAttribute('preserveAspectRatio','none');
     setBoardScroll(0);
   }
-  function mokoBattle(){
+  function mokoBattle(song=0){
     octaStop();
     stopArcadeAudio();
     mantaBoard('moko');
@@ -6659,7 +6671,7 @@ function recordPracticeChord(def,sequence,plan){
     document.querySelector('.instrument-spec').textContent='6 STRINGS · 0–4 · E A D G B E';
     for(const pos of positions) if(pos.fret>4) pos.cell.setAttribute('tabindex','-1');
     mokoViewport();
-    mokoSong(0);
+    mokoSong(song);
   }
 
   const mokoQuit=document.createElement('button');
@@ -6765,16 +6777,18 @@ function recordPracticeChord(def,sequence,plan){
     moko=null;
   }
   function mokoResult(won,quit=false){
+    const song=moko.song;
     mokoStop();
     mantaReleaseAnswer();
     mantaEffect(won?'hot':'end');
     const scene=won?'reunion':'loss';
-    const proceed=()=>returnToStory(mokoArt[scene],()=>mokoDialogue(scene),1000);
+    const proceed=()=>returnToStory(mokoArt[scene],()=>mokoDialogue(scene,0,song),1000);
     if(quit)proceed();
     else finPrompt(won?'グッジーラの催眠が解けた！':'コーラルの負け。',
       won?'Gudzilla’s spell is broken!':'Coral lost.','OK','OK',proceed);
   }
   // The guide follows the music independently of early hits and missed notes.
+  const mokoGuideLeadSeconds = 0.100;
   function mokoFrame(){
     const state=moko;
     if(!state)return;
@@ -6783,7 +6797,7 @@ function recordPracticeChord(def,sequence,plan){
       state.active.cell.classList.remove('manta-first');
       state.active=null;
     }
-    while(state.guide<state.notes.length && state.notes[state.guide].at<=time+1e-6){
+    while(state.guide<state.notes.length && state.notes[state.guide].at <= time + mokoGuideLeadSeconds + 1e-6){
       state.active?.cell.classList.remove('manta-first');
       const note=state.notes[state.guide++];
       state.active=note;
