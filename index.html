@@ -3682,7 +3682,7 @@ function recordPracticeChord(def,sequence,plan){
           if (event.key !== 'Enter' && event.key !== ' ') return;
           event.preventDefault();
           if (event.repeat || game.phase === 'playing') return;
-          pressPosition(position,event.timeStamp);
+          pressPosition(position);
         });
         cell.addEventListener('keyup', event => {
           if (event.key === 'Enter' || event.key === ' ') {
@@ -3745,10 +3745,10 @@ function recordPracticeChord(def,sequence,plan){
       const left = boardShell.scrollLeft + point.x - boardShell.getBoundingClientRect().left - viewportHalfWidth;
       setBoardScroll(mode === 'chord' && position.fret <= 2 ? 0 : left);
     }
-    function pressPosition(position,stamp) {
+    function pressPosition(position) {
       if(manta?.mode==='returning')return;
-      if(manta?.mode==='moko'){mokoTap(position,stamp);return;}
-      if(manta?.mode==='octa'){octaTap(stamp);return;}
+      if(manta?.mode==='moko'){mokoTap(position);return;}
+      if(manta?.mode==='octa'){octaTap();return;}
       if (game.phase === 'playing') return;
       try {
         const ctx = ensureAudio();
@@ -3780,7 +3780,7 @@ function recordPracticeChord(def,sequence,plan){
       if (!position) return;
       gesture = { id:event.pointerId, position };
       boardShell.setPointerCapture(event.pointerId);
-      pressPosition(position,event.timeStamp);
+      pressPosition(position);
     });
     boardShell.addEventListener('pointerup', event => { if (gesture?.id === event.pointerId) endGesture(); });
     boardShell.addEventListener('pointercancel', () => endGesture());
@@ -5899,7 +5899,6 @@ function recordPracticeChord(def,sequence,plan){
     gain.gain.exponentialRampToValueAtTime(.0001,at+duration);gain.connect(ctx.destination);
     octaVoice(src,filter?[filter,gain]:[gain]);src.start(at);src.stop(at+duration+.005);
   }
-  // Match taps against the time heard at the speakers, including output latency.
   const octaSnare=document.getElementById('octa-snare');
   const snareStage=octaSnare.parentElement;
   function sizeOctaSnare(){
@@ -5912,14 +5911,9 @@ function recordPracticeChord(def,sequence,plan){
   snareObserver.observe(snareStage);
   octaSnare.addEventListener('pointerdown',event=>{
     if(event.button!==0)return;
-    event.preventDefault();octaTap(event.timeStamp);
+    event.preventDefault();octaTap();
   });
-  octaSnare.addEventListener('click',event=>{if(event.detail===0)octaTap(event.timeStamp);});
-  function octaHeard(stamp=performance.now()){
-    const ctx=audioContext,t=ctx.getOutputTimestamp?.();
-    if(t&&t.performanceTime>0)return Math.min(ctx.currentTime,t.contextTime+(stamp-t.performanceTime)/1000);
-    return ctx.currentTime-(ctx.outputLatency||0);
-  }
+  octaSnare.addEventListener('click',event=>{if(event.detail===0)octaTap();});
   function octaBattle(first=0){
     octaStop();mantaBoard('octa');document.body.classList.add('octa-battle');
     sizeOctaSnare();
@@ -5952,8 +5946,8 @@ function recordPracticeChord(def,sequence,plan){
       const phrase=tick-8,q=octa.first+Math.floor(phrase/16);
       if(phrase%16<8&&octaRhythms[q].includes(slot))octaHit('block',at);
     }
-    const heard=octaHeard(), elapsed=(heard-octa.start)/octaStep-8;
-    if(octa.expected<octa.targets.length&&heard>octa.targets[octa.expected]+octaWindow){octaResult(false);return;}
+    const elapsed=(now-octa.start)/octaStep-8;
+    if(octa.expected<octa.targets.length&&now>octa.targets[octa.expected]+octaWindow+1e-6){octaResult(false);return;}
     const completed=Math.floor(elapsed/16);
     if(completed>octa.completed && (elapsed<octa.totalTicks-8 || octa.expected===octa.targets.length)){
       octa.completed=completed;showBattleCorrect();
@@ -5964,12 +5958,12 @@ function recordPracticeChord(def,sequence,plan){
       (q+1)+'/22　'+(elapsed%16<8?formText('聴く','Listen'):formText('叩く','Tap'));
     if(octa.lastLabel!==label){mantaStatus.textContent=label;octa.lastLabel=label;}
   }
-  function octaTap(stamp){
+  function octaTap(){
     if(!octa||octa.paused||manta.mode!=='octa')return;
-    const heard=octaHeard(stamp),elapsed=(heard-octa.start)/octaStep-8;
+    const now=audioContext.currentTime,elapsed=(now-octa.start)/octaStep-8;
     const target=octa.targets[octa.expected];
-    if(target!==undefined&&Math.abs(heard-target)<=octaWindow){
-      octa.expected++;octaHit('block',audioContext.currentTime);return;
+    if(target!==undefined&&Math.abs(now-target)<=octaWindow+1e-6){
+      octa.expected++;octaHit('block',now);return;
     }
     if(elapsed>=0&&elapsed%16>=8&&elapsed<(octa.totalTicks-8))octaResult(false);
   }
@@ -6017,7 +6011,7 @@ function recordPracticeChord(def,sequence,plan){
   }
   function octaPause(){
     if(manta?.mode!=='octa'||octa.paused)return;
-    const elapsed=(octaHeard()-octa.start)/octaStep-8;
+    const elapsed=(audioContext.currentTime-octa.start)/octaStep-8;
     octa.resumeAt=Math.min(21,octa.first+Math.floor(Math.max(0,elapsed)/16));
     octa.paused=true;octaStop();
   }
@@ -6807,7 +6801,7 @@ function recordPracticeChord(def,sequence,plan){
   function mokoFrame(){
     const state=moko;
     if(!state)return;
-    const time=octaHeard()-state.start;
+    const time=audioContext.currentTime-state.start;
     if(state.active && time>=state.active.at+state.active.length){
       state.active.cell.classList.remove('manta-first');
       state.active=null;
@@ -6832,10 +6826,10 @@ function recordPracticeChord(def,sequence,plan){
       mokoMiss(state,state.cursor-first);
     }
   }
-  function mokoTap(pos,stamp){
+  function mokoTap(pos){
     const state=moko;
     if(!state?.source || pos.fret>4)return;
-    const time=octaHeard(stamp)-state.start;
+    const time=audioContext.currentTime-state.start;
     if(time<0)return;
     startHeldNote(pos,true);
     mokoExpire(state,time);
