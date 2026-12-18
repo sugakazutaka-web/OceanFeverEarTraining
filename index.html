@@ -197,7 +197,8 @@ select { background:#181410; border-color:#826649!important; color:#e6bd89;}
 .instrument-spec { color:#a38d75;}
 .root-marker { fill:#ff4d4d33; stroke:#ff6262;}
 .cell:hover rect { fill:#e6bd891a;}
-.cell:focus-visible rect { stroke:#9ddcff;}
+:where(body:not(.fin-battle):not(.moko-battle)) .cell:focus-visible rect { stroke:#9ddcff;}
+.fin-battle .cell:focus,.moko-battle .cell:focus { outline:none;}
 .cell.computer-first rect { fill:#ffca754f; stroke:#ffca75;}
 .cell.selected rect { fill:#80c7ff70;}
 .scroll-pad { color:#b7ac9c;}
@@ -1087,8 +1088,8 @@ body.octa-battle .manta-status{font-weight:700;font-variant-numeric:tabular-nums
 .manta-prompt button:focus-visible{box-shadow:inset 0 0 0 2px currentColor}
 .octa-snare-stage{display:none}
 .octa-battle .instrument>.instrument-heading,.octa-battle .instrument>.board-shell{visibility:hidden;pointer-events:none}
-.octa-battle .octa-snare-stage{display:grid;place-items:center;container-type:size;position:absolute;inset:5px}
-#octa-snare{display:block;box-sizing:border-box;width:min(88cqw,92cqh);height:min(88cqw,92cqh);min-height:0;padding:0;border:clamp(4px,.7vw,10px) solid #d5a147;border-radius:50%;touch-action:none;-webkit-tap-highlight-color:transparent;cursor:pointer;background:radial-gradient(ellipse at 40% 32%,#fff 0%,#faf9f5 57%,#e5e3da 88%,#c9c5bc 100%);box-shadow:inset 0 0 0 2px #faf3de,0 0 0 2px #fff0af,0 4px 0 3px #82632f,0 10px 20px #00142880;transition:none;transform:none}
+.octa-battle .octa-snare-stage{display:grid;place-items:center;position:absolute;inset:5px}
+#octa-snare{display:block;box-sizing:border-box;min-height:0;padding:0;border:clamp(4px,.7vw,10px) solid #d5a147;border-radius:50%;touch-action:none;-webkit-tap-highlight-color:transparent;cursor:pointer;background:radial-gradient(ellipse at 40% 32%,#fff 0%,#faf9f5 57%,#e5e3da 88%,#c9c5bc 100%);box-shadow:inset 0 0 0 2px #faf3de,0 0 0 2px #fff0af,0 4px 0 3px #82632f,0 10px 20px #00142880;transition:none;transform:none}
 </style></head>
 <body>
 <div class="ios-status-bar-edge" aria-hidden="true"></div>
@@ -5900,6 +5901,15 @@ function recordPracticeChord(def,sequence,plan){
   }
   // Match taps against the time heard at the speakers, including output latency.
   const octaSnare=document.getElementById('octa-snare');
+  const snareStage=octaSnare.parentElement;
+  function sizeOctaSnare(){
+    const diameter=Math.floor(Math.min(snareStage.clientWidth*.88,snareStage.clientHeight*.92));
+    if(diameter<=0)return;
+    octaSnare.style.width=diameter+'px';
+    octaSnare.style.height=diameter+'px';
+  }
+  const snareObserver=new ResizeObserver(sizeOctaSnare);
+  snareObserver.observe(snareStage);
   octaSnare.addEventListener('pointerdown',event=>{
     if(event.button!==0)return;
     event.preventDefault();octaTap(event.timeStamp);
@@ -5912,6 +5922,7 @@ function recordPracticeChord(def,sequence,plan){
   }
   function octaBattle(first=0){
     octaStop();mantaBoard('octa');document.body.classList.add('octa-battle');
+    sizeOctaSnare();
     mantaPortrait.alt=formText('ドラムを叩くオクタ','Octa at the drums');
     const ctx=ensureAudio();startStoryClock(octa,ctx);
     Object.assign(octa,{first,start:ctx.currentTime+.12,tick:0,expected:0,completed:0,lastLabel:'',paused:false});
@@ -6751,6 +6762,7 @@ function recordPracticeChord(def,sequence,plan){
       }else if(state.song===0){
         mokoStop();
         mantaReleaseAnswer();
+        mantaEffect('normal');
         mokoSong(1);
       }else{
         mokoResult(true);
@@ -6782,6 +6794,7 @@ function recordPracticeChord(def,sequence,plan){
     const song=moko.song;
     mokoStop();
     mantaReleaseAnswer();
+    if(won)mantaPortrait.style.visibility='hidden';
     mantaEffect(won?'hot':'end');
     const scene=won?'reunion':'loss';
     const proceed=()=>returnToStory(mokoArt[scene],()=>mokoDialogue(scene,0,song),1000);
