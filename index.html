@@ -196,7 +196,9 @@ select { background:#181410; border-color:#826649!important; color:#e6bd89;}
 .settings-popup .setting-opt-btn:hover:not(:disabled) { border-color:#826649;}
 .instrument-spec { color:#a38d75;}
 .root-marker { fill:#ff4d4d33; stroke:#ff6262;}
-.cell:hover rect { fill:#e6bd891a;}
+@media (hover:hover) and (pointer:fine) {
+  .cell:hover rect { fill:#e6bd891a;}
+}
 :where(body:not(.fin-battle):not(.moko-battle)) .cell:focus-visible rect { stroke:#9ddcff;}
 .fin-battle .cell:focus,.moko-battle .cell:focus { outline:none;}
 .cell.computer-first rect { fill:#ffca754f; stroke:#ffca75;}
@@ -5443,13 +5445,13 @@ function recordPracticeChord(def,sequence,plan){
     mantaScene('arrival',['コーラル「あのお城のあやしい影はいったい何だろう？ちょっと怖いなぁ。」','Coral: “What’s that strange shadow over the castle? It’s a little scary.”']);
     mantaChoice('進む','Go on',()=>mantaDialogue('meeting',0),true);
     setStorySkip(skipReiIntro);
-    mantaChoice('行くのをやめる','Turn back',()=>withStoryImage(mantaArt.king,()=>{
-      mantaScene('king',['ダイオウイカ大王「おまえなら、きっと素敵な仲間とバンドを組んで素晴らしい音楽を奏でられるはずだと私は期待しておる。とにかく勇気を出して進むのじゃ！」','King Squid: “I believe you’ll find wonderful friends and make beautiful music together. Have courage and go on!”']);
-      setStorySkip(skipReiIntro);
-      mantaChoice('進む','Go on',()=>mantaDialogue('meeting',0),true);
-      mantaChoice('やめる','Quit',mantaEnd);
-    }));
+    mantaChoice('行くのをやめる','Turn back',()=>mantaDialogue('king',0));
   }
+  const mantaWarning = [
+    ['ダイオウイカ大王「・・コーラル！・・・コーラル！」','King Squid: “...Coral! ...Coral!”'],
+    ['コーラル「あっ、ダイオウイカ大王からのテレパシーだ。」','Coral: “Oh! King Squid’s speaking to me by telepathy!”'],
+    ['ダイオウイカ大王「おまえなら、きっと素敵な仲間とバンドを組んで素晴らしい音楽を奏でられるはずだと私は期待しておる。とにかく勇気を出して進むのじゃ！」','King Squid: “I believe you’ll find wonderful friends and make beautiful music together. Have courage and go on!”']
+  ];
   function mantaDialogue(art,i){
     withStoryImage(mantaArt[art],()=>renderMantaDialogue(art,i));
   }
@@ -5477,16 +5479,20 @@ function recordPracticeChord(def,sequence,plan){
   }
   function showReiInstructions(){
     mantaSilence();
-      mantaSpeech.textContent=formText('レイのセリフを読んで［OK］を押すと、問題が始まります。解答を間違えたら最初の音から解答し直します。','Read Rei’s message and press OK to start each round. If you miss a note, start your answer again from the first note.');
+      mantaSpeech.textContent=formText('レイのセリフを読んで［OK］を押すと、問題が始まります。解答を間違えたら、1秒待って、最初の音から解答し直します。','Read Rei’s message and press OK to start each round. If you play a wrong note, wait one second, then start again from the first note.');
       mantaOK.hidden=false;mantaPopup.showModal();mantaOK.focus();
   }
   function renderMantaDialogue(art,i){
-    const lines=art==='meeting'?mantaIntro:art==='friend'?mantaWin:mantaOutro;
+    const lines={king:mantaWarning,meeting:mantaIntro,friend:mantaWin,duet:mantaOutro}[art];
     mantaScene(art,lines[i]);
-    if(art==='meeting')setStorySkip(skipReiIntro);
+    if(art==='meeting'||art==='king')setStorySkip(skipReiIntro);
     else if(art==='friend'||i<lines.length-1)setStorySkip(skipReiOutro);
     if(art==='meeting'&&i===0)playReiEntrance();
     if(i+1<lines.length){storyAction('>',()=>mantaDialogue(art,i+1),true);return;}
+    if(art==='king'){
+      mantaChoice('進む','Go on',()=>mantaDialogue('meeting',0),true);
+      mantaChoice('やめる','Quit',mantaEnd);
+    }
     if(art==='meeting')storyAction('>',showReiInstructions,true);
     if(art==='friend'){
       mantaChoice('ギターで弾く','Play on guitar',mantaEchoBoard,true);
@@ -5564,7 +5570,7 @@ function recordPracticeChord(def,sequence,plan){
     else if(notes&&manta.clearAnswersAt==null&&manta.phase!=='intro'&&manta.phase!=='ready')mantaPoint(notes[0])?.cell.classList.add('manta-first');
     mantaViewport();
     if(echo)mantaReplay.disabled=manta.phase!=='answer';
-    mantaStatus.textContent=echo?formText('光っているフレットを順番に弾いてね♪','Play each highlighted fret in order♪')+' '+manta.cursor+'/7':
+    mantaStatus.textContent=echo?formText('指板上のハイライトを参考にしてフレーズを弾いてね。','Use the highlights on the fretboard to help you play the phrase.')+' '+manta.cursor+'/7':
       formText('第','Round ')+(manta.stage+1)+'/4　'+manta.index+'/'+manta.deck.length+'　'+'❌'.repeat(manta.misses);
   }
   function mantaNextBar(now){
@@ -5786,6 +5792,7 @@ function recordPracticeChord(def,sequence,plan){
   const octaBeat=60/110, octaStep=octaBeat/2, octaWindow=.110;
   const octaLines={
     warning:[
+      ['コーラル「あっ、ダイオウイカ大王からのテレパシーだ。」','Coral: “Oh! King Squid’s speaking to me by telepathy!”'],
       ['ダイオウイカ大王「グッジーラという邪悪な者がレイに催眠術をかけて操っていたようじゃ。他の国のお姫様も操られているかもしれないから気を付けるのじゃぞ。」','King Squid: “It seems Gudzilla hypnotized Rei. The other princesses may be under his spell too. Be careful!”'],
       ['レイ「私、操られてたんだ・・、なにか迷惑かけてたらごめんね、コーラル。」','Rei: “I was under a spell… I’m sorry if I caused you any trouble, Coral.”'],
       ['コーラル「大丈夫だよ、レイ。そうするとタコの国のお姫様も危ないかも。」','Coral: “It’s okay, Rei. The Octopus Kingdom’s princess might be in danger.”'],
@@ -5799,14 +5806,17 @@ function recordPracticeChord(def,sequence,plan){
     challenge:[
       ['オクタ「なんだ、お前らはー！あたしのドラムを聴きに来たのかー？」','Octa: “Who are you two? Here to hear me drum?”'],
       ['レイ「少し落ち着いて話を聞いてください。」','Rei: “Please calm down a little and hear us out.”'],
-      ['コーラル「すごいドラム・テクニックですねー。私たちと一緒にバンドやりませんかー？」','Coral: “Your drumming is amazing! Would you play in our band?”'],
+      ['コーラル「すごいドラム・テクニックですねー。私たちと一緒にバンドやりませんかー？」','Coral: “Your drumming technique is incredible! Would you like to join our band?”'],
       ['オクタ「あたしのドラムはテクニックだけじゃないよ。なんたってドラムはグルーヴしなきゃね。お前らのリズム感があたしくらいぶっとんでたら、すこしは考えてやるよ！」','Octa: “Technique isn’t everything. Drums have to groove! Show me a sense of rhythm as wild as mine, and I’ll think about it!”']],
     funk:[
       ['オクタ「うおー、なんだか分からないけど、すごく開放された気分！こんな時はビートも最高にノってるぜ♪」','Octa: “Whoa! I don’t know what happened, but I feel so free! When I feel like this, the beat just grooves♪”'],
-      ['レイ「やっぱりドラムはこうじゃなきゃね！ Come on punky! Get funky!」','Rei: “Now that’s drumming! Come on punky! Get funky!”'],
+      ['レイ「やっぱりドラムはこうじゃなきゃ。パンクでファンキーなビートって最高！」','Rei: “Now that’s drumming! Come on punky! Get funky!”'],
       ['コーラル「私なんか、体が勝手に踊り出しちゃうよ。いえーい！」','Coral: “My feet are dancing all by themselves. Yeah!”'],
       ['レイ「このビートに合わせて何か演奏してみようよ。」','Rei: “Let’s play something to this beat.”'],
       ['コーラル「よっしゃー！」','Coral: “Let’s do it!”']],
+    trio:[
+      ['コーラル「オクタのドラム、ノリノリですっごく楽しい！」','Coral: “Octa, your drumming really gets me moving! That was so much fun!”'],
+      ['オクタ「お前らの演奏も息ぴったりでいい感じだな。」','Octa: “You two are totally in sync, too. You sound great!”']],
     tea:[
       ['コーラル「オクタさん、私たちと一緒にバンドやってくれる？」','Coral: “Octa, will you join our band?”'],
       ['オクタ「モチのロンだよ！早くバンドで叩きまくりたいぜ。」','Octa: “You bet! I can’t wait to let loose on the drums!”'],
@@ -5862,6 +5872,7 @@ function recordPracticeChord(def,sequence,plan){
     const next=octaIntroScenes[octaIntroScenes.indexOf(art)+1];
     if(art==='challenge')storyAction('>',showOctaInstructions,true);
     else if(art==='funk')storyAction('>',octaSession,true);
+    else if(art==='trio')storyAction('>',()=>octaDialogue('tea',0),true);
     else if(art==='tea')mantaChoice('外に出る','Go outside',()=>finDialogue('gate'),true);
     else storyAction('>',()=>octaDialogue(next,0),true);
   }
@@ -5975,8 +5986,8 @@ function recordPracticeChord(def,sequence,plan){
     }
     octaStop();mantaEffect('end');
     returnToStory(octaArt.loss,()=>{
-        octaScene('loss',['オクタ「そんなやわなリズム感じゃ、バンドなんかできないよー！ザ・ン・ネ・ン・デ・シ・タ。」\n\nコーラルとレイは、タコの近衛兵に追い出されてしまいました。','Octa: “You can’t play in a band with rhythm that soft! Too bad for you!”\n\nThe royal octopus guards chased Coral and Rei out of the castle.']);
-        mantaChoice('もう一度挑戦する','Try again',()=>octaBattle(),true);
+        octaScene('loss',['オクタ「そんなあやふやなリズム感じゃ、バンドなんかできないよー！ザ・ン・ネ・ン・デ・シ・タ。」\nコーラルとレイは、タコの近衛兵に追い出されてしまいました。','Octa: “You can’t play in a band with such shaky timing! Too bad for you!”\nThe royal octopus guards chased Coral and Rei out of the castle.']);
+        mantaChoice('もう一度挑戦する','Try again',showOctaInstructions,true);
         mantaChoice('やめる','Quit',mantaEnd);
     });
   }
@@ -6006,7 +6017,7 @@ function recordPracticeChord(def,sequence,plan){
   function renderOctaSession(){
     octaScene('trio',['コーラル・レイ・オクタのセッション♪','Coral, Rei and Octa’s session♪']);
     mantaChoice('一緒に演奏する','Play together',()=>{
-      octaStop();storyActions.replaceChildren();octaRecording('trio',0,()=>octaDialogue('tea',0));
+      octaStop();storyActions.replaceChildren();octaRecording('trio',0,()=>octaDialogue('trio',0));
     },true);
   }
   function octaPause(){
@@ -6038,9 +6049,9 @@ function recordPracticeChord(def,sequence,plan){
 };
   const finScore=[{"start": 1, "bars": 2, "notes": [[51, 0, 24], [55, 24, 6], [56, 30, 6], [58, 36, 6], [53, 42, 42]]}, {"start": 4, "bars": 4, "notes": [[67, 12, 6], [64, 18, 6], [67, 24, 6], [66, 36, 6], [63, 48, 6], [64, 60, 6], [62, 72, 6], [62, 78, 6], [62, 84, 6], [61, 96, 6], [61, 102, 6], [61, 108, 6], [60, 120, 6], [60, 126, 6], [60, 132, 6], [59, 144, 6], [64, 150, 6], [60, 156, 6], [64, 162, 6], [59, 168, 6]]}, {"start": 9, "bars": 2, "notes": [[40, 0, 12], [62, 12, 6], [61, 18, 6], [60, 24, 6], [59, 30, 18], [55, 48, 6], [54, 54, 6], [62, 60, 6], [50, 66, 6], [49, 72, 24]]}, {"start": 12, "bars": 2, "notes": [[64, 0, 6], [63, 6, 6], [62, 12, 6], [61, 18, 6], [60, 24, 6], [65, 30, 6], [64, 36, 6], [63, 42, 6], [64, 48, 6], [63, 54, 6], [62, 60, 6], [61, 66, 6], [60, 72, 6], [61, 78, 6], [62, 84, 6], [63, 90, 6]]}, {"start": 15, "bars": 2, "notes": [[40, 0, 6], [40, 12, 6], [40, 24, 6], [40, 48, 3], [40, 54, 3], [43, 60, 9], [45, 69, 3]]}, {"start": 18, "bars": 2, "notes": [[43, 0, 6], [43, 6, 6], [46, 12, 6], [47, 18, 6], [50, 24, 6], [50, 30, 6], [52, 36, 6], [50, 42, 6], [48, 48, 6], [48, 54, 6], [51, 60, 6], [52, 66, 6], [55, 72, 6], [55, 78, 6], [57, 84, 6], [55, 90, 6]]}, {"start": 21, "bars": 2, "notes": [[66, 8, 8], [69, 16, 8], [67, 24, 8], [66, 32, 8], [61, 40, 8], [59, 48, 8], [61, 56, 8], [62, 64, 8], [57, 72, 24]]}, {"start": 24, "bars": 2, "notes": [[50, 0, 8], [51, 8, 8], [62, 16, 8], [57, 24, 36], [55, 60, 6], [58, 66, 6], [57, 72, 8], [55, 80, 8], [48, 88, 8]]}, {"start": 27, "bars": 2, "notes": [[40, 0, 18], [42, 18, 6], [44, 24, 6], [47, 30, 6], [52, 36, 6], [50, 42, 18], [47, 60, 6], [54, 66, 12], [47, 78, 6], [50, 84, 6], [52, 90, 6]]}, {"start": 30, "bars": 2, "notes": [[55, 12, 12], [53, 24, 12], [58, 36, 12], [60, 48, 6], [65, 54, 6], [62, 60, 12], [60, 72, 6], [65, 78, 6], [62, 84, 12]]}, {"start": 33, "bars": 2, "notes": [[49, 0, 6], [44, 6, 6], [49, 12, 6], [52, 18, 6], [56, 24, 6], [49, 30, 6], [52, 36, 6], [56, 42, 6], [61, 48, 6], [52, 54, 6], [56, 60, 6], [61, 66, 6], [64, 72, 6], [56, 78, 6], [61, 84, 6], [64, 90, 6]]}, {"start": 36, "bars": 2, "notes": [[40, 0, 6], [50, 6, 6], [49, 12, 6], [47, 18, 6], [49, 24, 6], [44, 30, 12], [47, 42, 6], [45, 48, 12], [47, 60, 6], [46, 66, 12], [47, 78, 6], [47, 84, 12]]}, {"start": 39, "bars": 2, "notes": [[45, 0, 6], [48, 6, 6], [50, 12, 6], [52, 18, 6], [55, 24, 6], [48, 30, 6], [50, 36, 6], [52, 42, 6], [55, 48, 6], [57, 54, 6], [50, 60, 6], [52, 66, 6], [55, 72, 6], [57, 78, 6], [60, 84, 6], [62, 90, 6]]}, {"start": 42, "bars": 2, "notes": [[53, 0, 6], [54, 6, 6], [53, 12, 6], [54, 18, 6], [56, 24, 6], [54, 30, 6], [56, 36, 6], [58, 42, 6], [56, 48, 6], [58, 54, 6], [59, 60, 6], [58, 66, 6], [59, 72, 6], [61, 78, 6], [59, 84, 6], [58, 90, 6]]}, {"start": 45, "bars": 2, "notes": [[65, 0, 12], [67, 12, 6], [65, 18, 12], [60, 30, 18], [65, 48, 6], [65, 54, 6], [67, 60, 6], [65, 66, 6], [60, 72, 12]]}, {"start": 48, "bars": 2, "notes": [[63, 0, 6], [65, 6, 6], [63, 12, 6], [58, 18, 6], [63, 24, 24], [63, 60, 6], [65, 66, 6], [63, 72, 6], [65, 78, 6], [68, 84, 12]]}, {"start": 51, "bars": 2, "notes": [[66, 12, 6], [69, 18, 6], [64, 24, 6], [59, 30, 6], [59, 36, 12], [61, 48, 6], [62, 54, 6], [61, 60, 6], [59, 66, 6], [61, 72, 12]]}, {"start": 54, "bars": 2, "notes": [[62, 0, 6], [62, 12, 6], [59, 24, 6], [57, 30, 6], [54, 36, 6], [50, 42, 6], [50, 54, 6], [54, 66, 6], [57, 72, 6], [59, 78, 6], [62, 84, 12]]}, {"start": 57, "bars": 2, "notes": [[52, 0, 6], [52, 6, 6], [54, 12, 6], [52, 18, 6], [55, 24, 6], [52, 30, 6], [57, 36, 6], [56, 42, 6], [52, 48, 6], [52, 54, 6], [54, 60, 6], [52, 66, 6], [55, 72, 6], [52, 78, 6], [57, 84, 6], [56, 90, 6]]}, {"start": 60, "bars": 2, "notes": [[48, 0, 6], [50, 18, 6], [51, 24, 6], [47, 42, 6], [48, 48, 6], [50, 54, 6], [51, 60, 6], [56, 66, 6], [55, 72, 12]]}, {"start": 63, "bars": 2, "notes": [[41, 0, 12], [57, 12, 6], [60, 24, 6], [59, 30, 6], [57, 36, 6], [58, 48, 24], [59, 72, 24]]}, {"start": 66, "bars": 2, "notes": [[43, 0, 6], [46, 12, 6], [48, 24, 12], [43, 42, 6], [46, 54, 6], [49, 66, 6], [48, 72, 12]]}, {"start": 69, "bars": 2, "notes": [[71, 0, 6], [66, 6, 6], [64, 12, 6], [59, 18, 6], [64, 24, 6], [66, 30, 6], [71, 36, 6], [66, 42, 6], [64, 48, 6], [59, 54, 6], [64, 60, 6], [66, 66, 6], [71, 72, 12]]}, {"start": 72, "bars": 2, "notes": [[52, 0, 18], [52, 18, 18], [56, 36, 6], [54, 42, 6], [59, 48, 6], [61, 54, 42]]}, {"start": 75, "bars": 2, "notes": [[59, 0, 6], [55, 6, 6], [57, 12, 6], [59, 18, 6], [62, 24, 6], [60, 30, 6], [60, 36, 6], [64, 42, 6], [62, 48, 6], [62, 54, 6], [67, 60, 6], [66, 66, 6], [67, 72, 18]]}, {"start": 78, "bars": 2, "notes": [[57, 0, 6], [60, 6, 6], [64, 12, 6], [69, 18, 6], [71, 24, 6], [64, 30, 6], [60, 36, 6], [71, 42, 6], [72, 48, 6], [64, 54, 6], [60, 60, 6], [72, 66, 6], [66, 72, 6], [62, 78, 6], [57, 84, 6], [66, 90, 6]]}, {"start": 81, "bars": 2, "notes": [[62, 12, 6], [65, 24, 6], [64, 30, 6], [62, 36, 6], [61, 48, 6], [62, 54, 6], [64, 60, 6], [62, 72, 12]]}, {"start": 84, "bars": 2, "notes": [[60, 0, 48], [67, 48, 6], [65, 54, 42]]}, {"start": 87, "bars": 2, "notes": [[55, 0, 12], [55, 12, 12], [55, 24, 12], [51, 36, 9], [58, 45, 3], [55, 48, 12], [51, 60, 9], [58, 69, 3], [55, 72, 12]]}, {"start": 90, "bars": 2, "notes": [[62, 0, 6], [62, 6, 6], [60, 12, 6], [62, 18, 6], [57, 30, 6], [56, 42, 6], [55, 54, 6], [50, 66, 6], [53, 72, 12], [50, 84, 6]]}];
   const finExtraScore=[{"start": 1, "bars": 2, "notes": [[56, 0, 6], [63, 6, 6], [62, 12, 6], [60, 18, 6], [54, 24, 6], [60, 30, 6], [62, 36, 6], [59, 42, 12], [68, 54, 6], [58, 60, 12], [68, 72, 12]]}, {"start": 4, "bars": 2, "notes": [[58, 0, 12], [57, 12, 6], [62, 18, 6], [61, 24, 12], [61, 54, 6], [63, 60, 6], [64, 66, 6], [61, 72, 6], [63, 78, 6], [59, 84, 6], [53, 90, 6]]}, {"start": 7, "bars": 2, "notes": [[41, 0, 6], [46, 6, 6], [51, 12, 6], [46, 18, 6], [56, 24, 6], [51, 30, 6], [46, 36, 6], [52, 42, 6], [47, 48, 6], [42, 54, 6], [41, 60, 6], [46, 66, 6], [51, 72, 6], [46, 78, 6], [52, 84, 12]]}, {"start": 10, "bars": 2, "notes": [[46, 0, 12], [51, 18, 6], [53, 24, 6], [56, 30, 6], [58, 36, 6], [61, 42, 6], [58, 48, 12], [51, 66, 6], [53, 72, 6], [56, 78, 6], [49, 84, 12]]}, {"start": 13, "bars": 2, "notes": [[50, 0, 6], [60, 6, 6], [67, 12, 6], [69, 18, 12], [60, 30, 6], [67, 36, 6], [69, 42, 12], [60, 54, 6], [67, 60, 6], [69, 66, 12], [67, 78, 6], [60, 84, 6], [69, 90, 6]]}, {"start": 16, "bars": 2, "notes": [[45, 0, 12], [48, 12, 12], [50, 24, 12], [51, 36, 6], [52, 42, 6], [45, 54, 6], [48, 60, 12], [50, 72, 12], [51, 84, 6], [52, 90, 6]]}, {"start": 19, "bars": 2, "notes": [[57, 0, 6], [55, 6, 6], [60, 12, 6], [60, 18, 6], [59, 24, 6], [57, 30, 6], [60, 36, 6], [62, 42, 6], [61, 48, 6], [59, 54, 6], [64, 60, 6], [64, 66, 6], [66, 72, 6], [62, 78, 6], [67, 84, 6], [63, 90, 6]]}, {"start": 22, "bars": 2, "notes": [[58, 0, 6], [56, 6, 6], [55, 12, 6], [53, 18, 6], [52, 24, 6], [61, 30, 6], [58, 36, 6], [59, 42, 6], [60, 48, 6], [59, 54, 6], [60, 60, 6], [59, 66, 6], [60, 72, 6], [56, 78, 6]]}, {"start": 25, "bars": 2, "notes": [[44, 0, 6], [51, 6, 6], [59, 12, 6], [56, 18, 6], [63, 24, 6], [64, 30, 6], [59, 36, 6], [56, 42, 6], [66, 48, 6], [61, 54, 6], [42, 60, 6], [47, 66, 18], [46, 84, 6], [47, 90, 6]]}, {"start": 28, "bars": 2, "notes": [[56, 0, 6], [56, 6, 6], [56, 12, 6], [58, 18, 6], [60, 24, 6], [61, 30, 6], [63, 36, 6], [60, 42, 6], [63, 48, 6], [61, 54, 6], [66, 60, 6], [64, 66, 6], [63, 72, 6], [61, 78, 6], [60, 84, 6], [57, 90, 6]]}, {"start": 31, "bars": 2, "notes": [[55, 0, 12], [62, 12, 12], [58, 24, 18], [57, 42, 6], [55, 48, 6], [58, 54, 6], [57, 60, 6], [55, 66, 6], [54, 72, 6], [57, 78, 6], [50, 84, 6]]}, {"start": 34, "bars": 2, "notes": [[56, 6, 6], [57, 12, 6], [56, 18, 6], [55, 24, 6], [56, 30, 6], [61, 36, 6], [64, 42, 6], [63, 48, 6], [61, 54, 6], [63, 60, 6], [61, 66, 6], [60, 72, 6], [61, 78, 6], [64, 84, 6], [68, 90, 6]]}, {"start": 37, "bars": 2, "notes": [[62, 0, 6], [62, 6, 6], [64, 12, 6], [62, 18, 6], [59, 24, 6], [57, 36, 6], [57, 42, 6], [62, 48, 6], [59, 54, 6], [62, 66, 6], [59, 72, 6], [57, 84, 12]]}, {"start": 40, "bars": 2, "notes": [[62, 12, 12], [55, 24, 12], [52, 36, 12], [57, 48, 9], [59, 57, 3], [54, 60, 12], [52, 72, 12]]}, {"start": 43, "bars": 2, "notes": [[62, 12, 12], [55, 24, 8], [52, 32, 8], [57, 40, 8], [59, 48, 18], [54, 66, 6], [52, 72, 12]]}, {"start": 46, "bars": 2, "notes": [[64, 0, 12], [63, 12, 6], [64, 18, 6], [66, 24, 24], [68, 54, 6], [68, 60, 6], [66, 66, 6], [68, 72, 24]]}, {"start": 49, "bars": 2, "notes": [[46, 0, 18], [64, 18, 6], [53, 24, 18], [56, 42, 6], [50, 48, 6], [54, 54, 6], [43, 60, 12], [49, 72, 12]]}, {"start": 52, "bars": 2, "notes": [[45, 0, 12], [56, 18, 12], [54, 30, 6], [57, 36, 12], [45, 48, 3], [45, 54, 3], [45, 60, 3], [52, 66, 6], [45, 72, 3], [45, 78, 3], [45, 84, 3], [52, 90, 6]]}, {"start": 55, "bars": 2, "notes": [[53, 6, 6], [53, 12, 6], [51, 24, 6], [51, 30, 6], [51, 36, 6], [56, 48, 6], [56, 54, 6], [58, 60, 6], [60, 66, 18]]}, {"start": 58, "bars": 2, "notes": [[48, 0, 12], [40, 24, 3], [40, 30, 12], [41, 42, 18], [43, 72, 6], [45, 78, 6], [48, 84, 6], [45, 90, 6]]}, {"start": 61, "bars": 2, "notes": [[60, 0, 6], [63, 6, 6], [65, 12, 6], [68, 18, 12], [65, 30, 6], [63, 36, 6], [60, 42, 6], [69, 48, 6], [66, 54, 6], [64, 60, 6], [62, 66, 18]]}, {"start": 64, "bars": 2, "notes": [[50, 0, 12], [48, 12, 12], [50, 24, 12], [52, 36, 12], [55, 48, 12], [52, 60, 12], [50, 72, 12]]}, {"start": 67, "bars": 2, "notes": [[68, 0, 6], [67, 6, 6], [65, 12, 6], [62, 18, 6], [63, 24, 6], [62, 30, 6], [59, 36, 6], [55, 42, 6], [56, 48, 6], [55, 54, 6], [53, 60, 6], [50, 66, 6], [51, 72, 6], [50, 78, 6], [47, 84, 6], [43, 90, 6]]}, {"start": 70, "bars": 2, "notes": [[48, 0, 6], [51, 6, 6], [56, 12, 6], [58, 18, 6], [60, 24, 6], [56, 30, 6], [63, 36, 6], [70, 42, 6], [72, 48, 6], [67, 54, 6], [70, 60, 6], [68, 66, 6], [67, 72, 6], [66, 78, 18]]}, {"start": 73, "bars": 2, "notes": [[66, 0, 6], [67, 6, 6], [66, 12, 6], [65, 18, 6], [66, 24, 6], [69, 30, 6], [67, 36, 6], [63, 42, 6], [64, 48, 18], [62, 66, 6], [65, 72, 24]]}, {"start": 76, "bars": 2, "notes": [[51, 0, 12], [46, 18, 6], [47, 24, 6], [48, 30, 6], [49, 36, 6], [50, 42, 6], [51, 48, 12], [46, 60, 12], [56, 72, 12], [55, 84, 12]]}, {"start": 79, "bars": 2, "notes": [[56, 0, 6], [63, 6, 6], [61, 12, 6], [64, 18, 6], [63, 24, 6], [63, 30, 12], [65, 42, 6], [66, 48, 6], [65, 54, 6], [63, 60, 6], [61, 66, 6], [65, 72, 12]]}, {"start": 82, "bars": 2, "notes": [[59, 0, 6], [62, 6, 6], [67, 12, 6], [57, 18, 30], [55, 48, 6], [50, 54, 6], [40, 60, 6], [52, 66, 30]]}, {"start": 85, "bars": 2, "notes": [[53, 0, 3], [59, 6, 3], [54, 12, 30], [53, 48, 3], [47, 54, 3], [54, 60, 30]]}, {"start": 88, "bars": 2, "notes": [[64, 0, 3], [64, 6, 3], [64, 12, 3], [64, 18, 3], [64, 24, 6], [63, 30, 6], [62, 36, 6], [61, 42, 6], [61, 54, 3], [61, 60, 3], [61, 66, 3], [61, 72, 6], [60, 78, 6], [59, 84, 6], [58, 90, 6]]}, {"start": 91, "bars": 2, "notes": [[62, 0, 6], [59, 6, 6], [62, 18, 6], [58, 24, 6], [62, 36, 6], [59, 42, 6], [62, 54, 6], [58, 60, 6], [62, 72, 6], [58, 78, 6], [57, 84, 12]]}, {"start": 94, "bars": 2, "notes": [[54, 0, 6], [52, 6, 3], [50, 12, 3], [48, 18, 3], [47, 24, 3], [45, 30, 3], [43, 36, 6], [45, 42, 6], [54, 48, 6], [52, 54, 3], [50, 60, 3], [48, 66, 3], [47, 72, 3], [45, 78, 3], [43, 84, 12]]}, {"start": 97, "bars": 2, "notes": [[53, 0, 6], [50, 6, 6], [56, 24, 6], [59, 30, 6], [54, 48, 6], [51, 54, 6], [57, 72, 6], [60, 78, 6]]}, {"start": 100, "bars": 2, "notes": [[62, 0, 12], [64, 12, 6], [57, 18, 6], [69, 24, 6], [62, 30, 6], [60, 36, 6], [57, 48, 6], [55, 54, 6], [50, 60, 6], [54, 66, 6], [50, 72, 6], [55, 78, 6], [48, 84, 6]]}, {"start": 103, "bars": 2, "notes": [[56, 0, 6], [54, 12, 6], [51, 18, 6], [56, 24, 6], [54, 30, 6], [51, 36, 6], [49, 42, 6], [47, 54, 6], [44, 60, 6], [49, 66, 6], [47, 72, 6], [44, 78, 6], [42, 84, 6], [44, 90, 6]]}, {"start": 106, "bars": 2, "notes": [[46, 0, 3], [56, 9, 3], [58, 18, 3], [48, 30, 6], [49, 36, 6], [50, 42, 6], [51, 48, 3], [58, 57, 3], [61, 66, 3], [43, 78, 6], [44, 84, 6], [45, 90, 6]]}, {"start": 109, "bars": 2, "notes": [[65, 0, 6], [64, 6, 6], [63, 12, 6], [62, 18, 6], [60, 24, 6], [62, 30, 6], [55, 36, 6], [62, 42, 6], [60, 48, 6], [58, 54, 6], [57, 60, 6], [55, 66, 6], [53, 72, 6], [52, 78, 6], [51, 84, 6], [50, 90, 6]]}, {"start": 112, "bars": 2, "notes": [[48, 0, 12], [52, 12, 12], [57, 24, 12], [55, 36, 12], [53, 48, 12], [52, 60, 12], [53, 72, 12], [55, 84, 12]]}, {"start": 115, "bars": 2, "notes": [[67, 0, 6], [70, 6, 6], [67, 12, 6], [62, 18, 6], [67, 24, 6], [62, 30, 6], [58, 36, 6], [62, 42, 6], [58, 48, 6], [55, 54, 6], [58, 60, 6], [55, 66, 6], [50, 72, 12]]}, {"start": 118, "bars": 2, "notes": [[50, 0, 6], [45, 6, 6], [50, 12, 6], [54, 18, 6], [50, 24, 6], [54, 30, 6], [57, 36, 6], [54, 42, 6], [57, 48, 6], [62, 54, 6], [57, 60, 6], [62, 66, 6], [66, 72, 12]]}, {"start": 121, "bars": 2, "notes": [[57, 0, 6], [50, 6, 6], [54, 18, 6], [57, 30, 6], [60, 42, 6], [64, 54, 6]]}, {"start": 124, "bars": 2, "notes": [[64, 8, 8], [62, 16, 8], [64, 24, 12], [62, 42, 6], [64, 48, 6], [62, 54, 6], [64, 60, 24]]}, {"start": 127, "bars": 2, "notes": [[59, 0, 12], [57, 12, 12], [55, 24, 12], [53, 36, 12], [51, 48, 6], [53, 54, 6], [55, 60, 6], [58, 66, 6], [50, 72, 6], [52, 78, 6], [54, 84, 6], [57, 90, 6]]}, {"start": 130, "bars": 2, "notes": [[51, 0, 9], [56, 9, 3], [58, 12, 6], [61, 18, 12], [65, 30, 9], [61, 39, 9], [51, 48, 9], [56, 57, 3], [58, 60, 6], [63, 66, 6], [61, 72, 24]]}, {"start": 133, "bars": 2, "notes": [[54, 0, 3], [49, 6, 3], [52, 12, 3], [54, 18, 3], [52, 24, 3], [49, 30, 3], [47, 36, 3], [49, 42, 3], [54, 48, 3], [49, 54, 3], [52, 60, 3], [54, 66, 3], [52, 72, 3], [49, 78, 3], [47, 84, 3], [49, 90, 3]]}, {"start": 136, "bars": 2, "notes": [[53, 0, 6], [55, 6, 6], [56, 12, 6], [57, 18, 6], [48, 30, 6], [53, 36, 6], [55, 42, 6], [56, 48, 6], [57, 54, 6], [58, 60, 6], [56, 66, 24]]}, {"start": 139, "bars": 2, "notes": [[50, 0, 6], [50, 6, 6], [48, 12, 6], [50, 18, 6], [48, 30, 12], [48, 42, 6], [50, 48, 6], [50, 54, 6], [48, 60, 6], [55, 66, 6], [53, 78, 12]]}, {"start": 142, "bars": 2, "notes": [[50, 0, 3], [52, 6, 3], [64, 12, 3], [62, 21, 3], [64, 30, 3], [50, 48, 3], [52, 54, 3], [64, 60, 3], [62, 69, 3]]}, {"start": 145, "bars": 2, "notes": [[60, 12, 12], [60, 24, 12], [63, 36, 12], [62, 48, 12], [70, 60, 12], [63, 72, 12], [62, 84, 12]]}, {"start": 148, "bars": 2, "notes": [[73, 0, 12], [71, 12, 12], [66, 24, 12], [71, 36, 12], [73, 48, 6], [71, 54, 12], [66, 66, 18]]}, {"start": 151, "bars": 2, "notes": [[61, 0, 6], [63, 6, 6], [60, 12, 6], [61, 18, 6], [63, 24, 6], [64, 30, 6], [61, 36, 6], [63, 42, 6], [64, 48, 6], [66, 54, 6], [63, 60, 6], [64, 66, 6], [66, 72, 6], [68, 78, 6], [64, 84, 6], [66, 90, 6]]}, {"start": 154, "bars": 2, "notes": [[48, 0, 6], [47, 6, 6], [45, 12, 6], [48, 24, 6], [47, 30, 6], [45, 36, 6], [48, 48, 6], [47, 54, 6], [45, 60, 6], [43, 66, 6], [45, 72, 6], [47, 78, 6], [48, 84, 6], [47, 90, 6]]}, {"start": 157, "bars": 2, "notes": [[72, 0, 24], [71, 24, 6], [67, 30, 6], [64, 36, 6], [71, 42, 6], [69, 48, 36]]}, {"start": 160, "bars": 2, "notes": [[62, 0, 6], [57, 6, 6], [55, 12, 6], [54, 18, 6], [55, 24, 6], [57, 30, 6], [62, 36, 6], [57, 42, 6], [55, 48, 6], [54, 54, 6], [55, 60, 6], [57, 66, 6], [62, 72, 12]]}, {"start": 163, "bars": 2, "notes": [[45, 0, 12], [47, 12, 6], [45, 18, 6], [50, 24, 6], [52, 30, 6], [47, 36, 6], [45, 42, 12], [47, 54, 6], [45, 60, 6], [47, 66, 6], [50, 72, 6], [52, 78, 6], [47, 84, 12]]}, {"start": 166, "bars": 2, "notes": [[49, 0, 6], [56, 6, 6], [63, 12, 6], [45, 18, 12], [56, 30, 6], [63, 36, 6], [47, 42, 12], [54, 54, 6], [61, 60, 6], [42, 66, 12], [56, 78, 6], [63, 84, 6], [64, 90, 6]]}, {"start": 169, "bars": 2, "notes": [[52, 0, 6], [40, 6, 6], [40, 18, 6], [43, 24, 6], [55, 30, 6], [45, 36, 6], [57, 42, 6], [40, 48, 6], [40, 54, 6], [50, 60, 6], [40, 66, 6], [52, 72, 6], [40, 78, 6], [57, 84, 12]]}, {"start": 172, "bars": 2, "notes": [[57, 0, 6], [56, 6, 6], [55, 12, 6], [54, 18, 6], [53, 24, 6], [57, 30, 6], [52, 36, 6], [50, 42, 6], [52, 48, 24]]}, {"start": 175, "bars": 2, "notes": [[55, 6, 3], [55, 12, 3], [55, 18, 3], [51, 24, 24], [53, 54, 3], [53, 60, 3], [53, 66, 3], [50, 72, 18]]}, {"start": 178, "bars": 2, "notes": [[68, 0, 6], [67, 6, 6], [65, 12, 6], [64, 18, 6], [63, 24, 6], [61, 30, 6], [60, 36, 6], [58, 42, 6], [57, 48, 6], [48, 54, 6], [51, 60, 6], [53, 66, 6], [54, 72, 6], [56, 78, 6], [57, 84, 12]]}, {"start": 181, "bars": 2, "notes": [[50, 6, 6], [57, 12, 6], [59, 18, 6], [60, 24, 6], [62, 30, 6], [64, 36, 6], [60, 42, 6], [62, 48, 36]]}, {"start": 184, "bars": 2, "notes": [[49, 0, 12], [51, 12, 12], [52, 24, 3], [54, 30, 3], [49, 33, 3], [49, 48, 12], [51, 60, 9], [52, 69, 3]]}, {"start": 187, "bars": 2, "notes": [[69, 0, 6], [69, 6, 6], [69, 12, 6], [69, 18, 6], [70, 24, 6], [70, 30, 6], [70, 36, 6], [70, 42, 6], [67, 48, 6], [67, 54, 6], [67, 60, 6], [67, 66, 6], [67, 72, 6], [65, 78, 6], [69, 84, 12]]}, {"start": 190, "bars": 2, "notes": [[71, 12, 6], [62, 24, 6], [64, 30, 6], [67, 36, 6], [69, 42, 3], [71, 48, 6], [69, 54, 6], [69, 60, 9], [67, 69, 3], [67, 72, 3], [69, 75, 3]]}, {"start": 193, "bars": 2, "notes": [[57, 0, 3], [53, 6, 3], [57, 12, 3], [60, 18, 3], [65, 24, 3], [60, 30, 3], [62, 36, 3], [58, 42, 3], [60, 48, 3], [53, 54, 3], [57, 60, 3], [60, 66, 3], [65, 72, 3], [60, 78, 3], [62, 84, 6]]}, {"start": 196, "bars": 2, "notes": [[66, 0, 6], [67, 12, 6], [69, 24, 6], [62, 36, 6], [66, 42, 12], [67, 54, 12], [62, 66, 6], [66, 72, 6], [67, 84, 6]]}, {"start": 199, "bars": 2, "notes": [[65, 0, 12], [58, 12, 6], [63, 18, 24], [63, 48, 12], [56, 60, 6], [61, 66, 24]]}, {"start": 202, "bars": 2, "notes": [[58, 0, 6], [62, 6, 6], [60, 12, 6], [58, 18, 6], [63, 24, 6], [61, 30, 6], [62, 36, 6], [65, 42, 6], [63, 66, 6], [65, 78, 6], [63, 84, 6]]}, {"start": 205, "bars": 2, "notes": [[60, 12, 12], [62, 24, 6], [63, 30, 18], [62, 48, 6], [63, 54, 6], [62, 60, 24]]}, {"start": 208, "bars": 2, "notes": [[57, 0, 6], [54, 6, 6], [57, 12, 6], [62, 18, 12], [61, 30, 12], [64, 42, 6], [62, 48, 18], [62, 66, 18]]}];
-  const finLines={"gate": [["コーラル「イルカさん、どうしたんですか？」", "Coral: “What happened to you?”"], ["レイ「ケガしているみたい。大丈夫ですか？」", "Rei: “You look hurt. Are you all right?”"], ["オクタ「うちのお城で休んでいきなよ。」", "Octa: “Come rest at my castle.”"], ["イルカ「いや、ご親切にありがとう。でもわたしは急いで国に帰らなければならないのです。お嬢様に早くお伝えしなければ・・。」", "Dolphin: “That’s very kind, but I must hurry home. I have to tell the princess…”"], ["レイ「伝えるって、何を？」", "Rei: “Tell her what?”"], ["イルカ「実は、わたしたちのお嬢様は楽器を弾くのが大好きで、特にベースがお気に入りなのでございます。」", "Dolphin: “Our princess loves playing music. The bass is her favorite instrument.”"], ["オクタ「なんと、、さっそく見つかったよ。ベーシストが。」", "Octa: “Wait, that was quick! We’ve already found a bassist!”"], ["コーラル「それで、それで？」", "Coral: “And then? What happened?”"], ["イルカ「お嬢様が、最近ベースの低音に何か変なノイズが混じって聞こえる、とおっしゃいまして・・。」", "Dolphin: “Lately, she’s been hearing a strange noise mixed in with the low notes of her bass.”"], ["イルカ「お嬢様の見立てでは、北の海底火山に何か起きているのではないか、ということで侍従の私が調べに行くことになったのです。」", "Dolphin: “She thought something might be happening at the undersea volcano to the north, so she sent me to investigate.”"], ["イルカ「その途中で、なにやらとんでもないものに遭遇しまして、、」", "Dolphin: “On my way there, I came upon something terrible…”"], ["コーラル/レイ「もしかして、、」", "Coral and Rei: “Could it be…?”"], ["イルカ「マッコウクジラに似た巨大な怪物が、海底で何やら妖しげな波動を巻き起こしていたのです。」", "Dolphin: “A gigantic creature, much like a sperm whale, was sending sinister waves across the seabed.”"], ["イルカ「私は少し離れたところにいたのですが、そのパワーに触れてケガをしてしまいました。」", "Dolphin: “I kept my distance, but one of those waves struck me.”"], ["コーラル「それが、ダイオウイカ大王が言っていたグッジーラなんじゃないかな。」", "Coral: “I wonder if that was Gudzilla, the monster King Squid told us about.”"], ["レイ「絶対、そうだよ！」", "Rei: “It has to be!”"], ["オクタ「何、何、グッジーラ！？」", "Octa: “Wait, what? Gudzilla?!”"], ["レイ「あなたもさっきまで、グッジーラの催眠術にかかって狂ったようにドラム叩いてたわよ。」", "Rei: “Gudzilla had you hypnotized too. You were drumming like mad just a little while ago!”"], ["オクタ「アジャパー！！？？」", "Octa: “I was doing WHAT?!”"], ["コーラル「とにかく、イルカさんと一緒にイルカの国に行こう！」", "Coral: “Come on, let’s go with him to the Dolphin Kingdom!”"]], "arrival": [["イルカの門番「先生、たいへんです。お姫様が、、、」", "Guard: “Sir, thank goodness you’re back! The princess, she’s…”"], ["侍従のイルカ「みなさん、早くお城へ参りましょう。」", "Steward: “Quickly, everyone, to the castle.”"]], "machine": [["侍従のイルカ「お嬢様、どうなさったのですか、お嬢様！」", "Steward: “Your Highness! What’s the matter? Your Highness!”"], ["フィン「ちょっと、じい、邪魔しないでよ。」", "Finn: “Oh, let me work, will you?”"], ["コーラル「あの赤い目は・・、グッジーラの催眠術にかかってるよー！」", "Coral: “Those red eyes… Gudzilla’s hypnotized her!”"], ["オクタ「あたしのドラムで目を覚まさしてやるわ！」", "Octa: “I’ll wake her up with my drums!”"], ["レイ「まずは、落ち着いて話をしてみましょうよ。」", "Rei: “Let’s try talking to her first.”"]], "invite": [["レイ「あのー、ちょっとすみません。お話してもよろしいですか？」", "Rei: “Excuse me. Could we talk to you for a moment?”"], ["フィン「何、あなた達は。ふーん、楽器を持っているところを見ると、みんなミュージシャンなの？」", "Finn: “Who are you? Hm. With those instruments, I take it you’re musicians?”"], ["コーラル「そうだよ。あなたにもバンドに参加してもらって、私たちの音楽でこの海をもっとハッピーな世界にしたいの。」", "Coral: “We are! We’d love you to join our band and make this ocean a happier place with our music.”"], ["フィン「はは、そんなことよりも、わたしは今、このサウンド・ジェネレーターの刺激的な低音がどこかの凄まじいパワーと共鳴している感覚に夢中なの。」", "Finn: “Ha! Listen to this sound generator. These thrilling low notes are resonating with some tremendous power out there. I can feel it!”"], ["レイ「あなたはグッジーラっていう悪の力に操られているのよ。目を覚まして！」", "Rei: “An evil force called Gudzilla is controlling you. Wake up!”"], ["フィン「何それ？どうでもいいけど、わたしは邪魔をされるのが嫌いなの。」", "Finn: “What’s that supposed to mean? Whatever. I hate being interrupted.”"], ["コーラル「みんなでバンドしたほうが絶対楽しいよー！バンドやろーよ。」", "Coral: “It’s so much more fun playing together! Come join us.”"], ["フィン「まあ、久しぶりに他国のミュージシャンに会ったことだし、どんなものかちょっと試してあげるわ。」", "Finn: “Well, it’s been a while since I met musicians from another kingdom. Let’s see what you can do.”"]], "loss": [["フィン「その程度の才能じゃ、これ以上付き合ってられないわ。一人でサウンド・ジェネレーターで遊んでる方がましね。」", "Finn: “If that’s the best you can do, I’m done here. I’d rather play with my sound generator on my own.”"]], "welcome": [["フィン「あれ、私、何してたんだろう・・。」", "Finn: “Huh? What was I doing…?”"], ["侍従のイルカ「コーラル様ご一行がいらっしゃってますよ。」", "Steward: “Lady Coral and her friends are here to see you.”"], ["フィン「ようこそイルカの国へ。見たところ、あなた達ミュージシャンでしょ。私、ベースを弾くのが大好きだから、大歓迎よ！さっそくセッションしましょ♪」", "Finn: “Welcome to the Dolphin Kingdom! You’re musicians, aren’t you? I love playing bass. I’m so glad you’re here! Let’s jam♪”"]], "quartet": [["コーラル・レイ・オクタ・フィンのセッション♪", "Coral, Rei, Octa and Finn’s session♪"]], "feast": [["コーラル「フィンさん、私たちと一緒にバンドやってくれる？」", "Coral: “Finn, would you like to join our band?”"], ["フィン「喜んで参加させていただくわ。ドラムのあなた、すごくいいね。名前なんていうの？」", "Finn: “I’d be delighted! And you on drums, you’re terrific. What’s your name?”"], ["オクタ「あたしはオクタだよ。♪あたいはドラマー♪ヤクザなドラマー♪、なんてね（笑）」", "Octa: “I’m Octa! I’m a drummer♪ A rough-and-tumble drummer♪ Just kidding!”"], ["レイ「まだ自己紹介していなかったね。私はレイ。で、こっちがコーラル。」", "Rei: “We never did introduce ourselves! I’m Rei, and this is Coral.”"], ["コーラル「よろしくね。」", "Coral: “It’s great to have you with us!”"]]};
+  const finLines={"gate": [["コーラル「イルカさん、どうしたんですか？」", "Coral: “What happened to you?”"], ["レイ「ケガしているみたい。大丈夫ですか？」", "Rei: “You look hurt. Are you all right?”"], ["オクタ「うちのお城で休んでいきなよ。」", "Octa: “Come rest at my castle.”"], ["イルカ「いや、ご親切にありがとう。でもわたしは急いで国に帰らなければならないのです。お嬢様に早くお伝えしなければ・・。」", "Dolphin: “That’s very kind, but I must hurry home. I have to tell the princess…”"], ["レイ「伝えるって、何を？」", "Rei: “Tell her what?”"], ["イルカ「実は、わたしたちのお嬢様は楽器を弾くのが大好きで、特にベースがお気に入りなのでございます。」", "Dolphin: “Our princess loves playing music. The bass is her favorite instrument.”"], ["オクタ「なんと、、さっそく見つかったよ。ベーシストが。」", "Octa: “Wait, that was quick! We’ve already found a bassist!”"], ["コーラル「それで、それで？」", "Coral: “And then? What happened?”"], ["イルカ「お嬢様が、最近ベースの低音に何か変なノイズが混じって聞こえる、とおっしゃいまして・・。」", "Dolphin: “Lately, she’s been hearing a strange noise mixed in with the low notes of her bass.”"], ["イルカ「お嬢様の見立てでは、北の海底火山に何か起きているのではないか、ということで侍従の私が調べに行くことになったのです。」", "Dolphin: “She thought something might be happening at the undersea volcano to the north, so she sent me to investigate.”"], ["イルカ「その途中で、なにやらとんでもないものに遭遇しまして、、」", "Dolphin: “On my way there, I came upon something terrible…”"], ["コーラル/レイ「もしかして、、」", "Coral and Rei: “Could it be…?”"], ["イルカ「マッコウクジラに似た巨大な怪物が、海底で何やら妖しげな波動を巻き起こしていたのです。」", "Dolphin: “A gigantic creature, much like a sperm whale, was sending sinister waves across the seabed.”"], ["イルカ「私は少し離れたところにいたのですが、そのパワーに触れてケガをしてしまいました。」", "Dolphin: “I kept my distance, but one of those waves struck me.”"], ["コーラル「それが、ダイオウイカ大王が言っていたグッジーラなんじゃないかな。」", "Coral: “I wonder if that was Gudzilla, the monster King Squid told us about.”"], ["レイ「絶対、そうだよ！」", "Rei: “It has to be!”"], ["オクタ「何、何、グッジーラって何！？」", "Octa: “Wait, what? What’s Gudzilla?!”"], ["レイ「なんだかよくわからないけど、邪悪な存在らしい。」", "Rei: “I’m not quite sure, but apparently Gudzilla is some kind of evil being.”"], ["レイ「あなたもさっきまで、グッジーラの催眠術にかかって狂ったようにドラム叩いてたわよ。」", "Rei: “Gudzilla had you hypnotized too. You were drumming like mad just a little while ago!”"], ["オクタ「あじゃぱー！！？？」", "Octa: “I was doing WHAT?!”"], ["コーラル「とにかく、イルカさんと一緒にイルカの国に行こう！」", "Coral: “Come on, let’s go with him to the Dolphin Kingdom!”"]], "arrival": [["イルカの門番「先生、たいへんです。お姫様が、、、」", "Guard: “Sir, thank goodness you’re back! The princess, she’s…”"], ["侍従のイルカ「みなさん、早くお城へ参りましょう。」", "Steward: “Quickly, everyone, to the castle.”"]], "machine": [["侍従のイルカ「お嬢様、どうなさったのですか、お嬢様！」", "Steward: “Your Highness! What’s the matter? Your Highness!”"], ["フィン「ちょっと、じい、邪魔しないでよ。」", "Finn: “Oh, let me work, will you?”"], ["コーラル「あの赤い目は・・、グッジーラの催眠術にかかってるよー！」", "Coral: “Those red eyes… Gudzilla’s hypnotized her!”"], ["オクタ「あたしのドラムで目を覚まさしてやるわ！」", "Octa: “I’ll wake her up with my drums!”"], ["レイ「まずは、落ち着いて話をしてみましょうよ。」", "Rei: “Let’s try talking to her first.”"]], "invite": [["レイ「あのー、ちょっとすみません。お話してもよろしいですか？」", "Rei: “Excuse me. Could we talk to you for a moment?”"], ["フィン「何、あなた達は。ふーん、楽器を持っているところを見ると、みんなミュージシャンなの？」", "Finn: “Who are you? Hm. With those instruments, I take it you’re musicians?”"], ["コーラル「そうだよ。あなたにもバンドに参加してもらって、私たちの音楽でこの海をもっとハッピーな世界にしたいの。」", "Coral: “We are! We’d love you to join our band and make this ocean a happier place with our music.”"], ["フィン「はは、そんなことよりも、わたしは今、このサウンド・ジェネレーターの刺激的な低音がどこかの凄まじいパワーと共鳴している感覚に夢中なの。」", "Finn: “Ha! Listen to this sound generator. These thrilling low notes are resonating with some tremendous power out there. I can feel it!”"], ["レイ「あなたはグッジーラっていう悪の力に操られているのよ。目を覚まして！」", "Rei: “An evil force called Gudzilla is controlling you. Wake up!”"], ["フィン「何なの、その話？どうでもいいけど、わたしは邪魔をされるのが嫌いなの。」", "Finn: “What’s that supposed to mean? Whatever. I hate being interrupted.”"], ["コーラル「みんなでバンドしたほうが絶対楽しいよー！バンドやろーよ。」", "Coral: “It’s so much more fun playing together! Come join us.”"], ["フィン「まあ、久しぶりに他国のミュージシャンに会ったことだし、どんなものかちょっと試してあげるわ。」", "Finn: “Well, it’s been a while since I met musicians from another kingdom. Let’s see what you can do.”"]], "loss": [["フィン「その程度の才能じゃ、これ以上付き合ってられないわ。一人でサウンド・ジェネレーターで遊んでる方がましね。」", "Finn: “If that’s the best you can do, I’m done here. I’d rather play with my sound generator on my own.”"]], "welcome": [["フィン「あれ、私、何してたんだろう・・。」", "Finn: “Huh? What was I doing…?”"], ["侍従のイルカ「コーラル様ご一行がいらっしゃってますよ。」", "Steward: “Lady Coral and her friends are here to see you.”"], ["フィン「ようこそイルカの国へ。私はフィン。」", "Finn: “Welcome to the Dolphin Kingdom! I’m Finn.”"], ["コーラル「私はコーラルっていいます。それから、レイとオクタです。」", "Coral: “I’m Coral, and these are my friends Rei and Octa.”"], ["フィン「見たところ、あなた達ミュージシャンでしょ。私、ベースを弾くのが大好きだから、大歓迎よ！さっそくセッションしましょ♪」", "Finn: “You’re musicians, aren’t you? I love playing bass. I’m so glad you’re here! Let’s jam♪”"]], "quartet": [["コーラル・レイ・オクタ・フィンのセッション♪", "Coral, Rei, Octa and Finn’s session♪"]], "feast": [["コーラル「フィンさん、私たちと一緒にバンドやってくれる？」", "Coral: “Finn, would you like to join our band?”"], ["フィン「喜んで参加させていただくわ。オクタ、あなたのドラムすごくいいわね。気に入っちゃった。」", "Finn: “I’d be delighted! Octa, you’re amazing on drums. I love your playing!”"], ["オクタ「♪あたいはドラマー♪ヤクザなドラマー♪、なんてね（笑）」", "Octa: “♪ I’m a drummer ♪ A rough-and-tumble drummer ♪ Just kidding!”"], ["フィン「このバンドは誰が始めたの？」", "Finn: “Who started the band?”"], ["レイ「コーラルが初めに私を誘って、その後二人でオクタを誘ったの。」", "Rei: “Coral asked me to join first, then the two of us asked Octa.”"], ["フィン「じゃあ、コーラルがバンドのリーダーってわけね。」", "Finn: “So Coral’s the bandleader, then.”"], ["コーラル「リーダー？まあ、そういうことにしとくか。でも、大事なことはみんなの意見で決めようね。」", "Coral: “The leader? Well, I guess you could say that. But let’s all have a say in the big decisions, okay?”"]]};
   finLines.afterSession=[
-    ['レイ「やっぱりベースが加わると全然違うね。コード感も変わって断然かっこよくなるよね。」','Rei: “What a difference the bass makes! It changes how the chords feel. They sound so much cooler.”'],
+    ['レイ「やっぱりベースが加わると全然違うね。コード感も変わって断然かっこよくなるよね。」','Rei: “What a difference the bass makes! It changes how the chords feel. They sound so much better.”'],
     ['フィン「まあ、iPhoneのスピーカーでは私のベースの良さはあまり伝わらないかも。良いスピーカーやヘッドホンで聴いて欲しいな。」','Finn: “Well, an iPhone speaker might not do my bass justice. I’d love you to hear it through good speakers or headphones.”'],
     ['オクタ「iPhone？？何それ？ 何を言っているのか、全くわかりまシェーン！」','Octa: “An iPhone?? What’s that? I have no flippin’ idea what you’re talking about!”'],
     ['フィン「メタな発言だから、気にしないで（笑）。」','Finn: “Just a little fourth-wall break. Don’t mind me!”'],
@@ -6048,7 +6059,6 @@ function recordPracticeChord(def,sequence,plan){
     ['フィン「え、私、そんなことしてたんだ。もっとやりたいならベースでメロディ弾くよ。」','Finn: “Wait, I did that? If you want to keep going, I’ll play you some melodies on bass.”']
   ];
   finLines.dinnerInvite=[
-    ['レイ「コーラル、メロディの練習の続きはまた今度にしようね。」','Rei: “Coral, let’s save the rest of our melody practice for another day.”'],
     ['フィン「じゃあ、食事でもしながらいろいろと話をしようよ。」','Finn: “Then let’s get something to eat. We can talk over dinner!”']
   ];
   function finSceneArt(scene){return ['afterSession','dinnerInvite'].includes(scene)?'quartet':scene;}
@@ -6169,8 +6179,12 @@ function recordPracticeChord(def,sequence,plan){
             "Rei: “That’s probably the evil creature called Gudzilla. Right, Coral?”"
         ],
         [
-            "コーラル「ダイオウイカ大王が、私たちの旅の途中でテレパシーで教えてくれたんだけど、グッジーラは催眠術を使うらしいの。レイとオクタもその催眠術にかけられていたんだけど、私のギターと音楽の力でなんとか催眠が解けたんだよ。」",
-            "Coral: “King Squid told us by telepathy on our journey that Gudzilla can hypnotize people. Rei and Octa were under his spell, but somehow my guitar and the power of music broke it!”"
+            "コーラル「ダイオウイカ大王が、私たちの旅の途中でテレパシーで教えてくれたんだけど、グッジーラは催眠術を使うらしいの。」",
+            "Coral: “King Squid told us by telepathy on our journey that Gudzilla can hypnotize people.”"
+        ],
+        [
+            "コーラル「レイとオクタもその催眠術にかけられていたんだけど、私のギターと音楽の力でなんとか催眠が解けたんだよ。」",
+            "Coral: “Rei and Octa were under his spell, but somehow my guitar and the power of music broke it!”"
         ],
         [
             "オクタ「フィン、あんたもさっきまで催眠術にかけられてたんだぜ。あたしのドラムの力で解放してやったけどな。」",
@@ -6209,8 +6223,12 @@ function recordPracticeChord(def,sequence,plan){
             "Coral: “I’ve never seen a red shard like that.”"
         ],
         [
-            "フィン「もしかすると、コーラルのギターの音には邪悪なものを寄せ付けないマジカルなパワーがあるのかもね。実際、コーラルがシンプルなメロディをギターで弾くだけでなにか心に響くものを感じるよ。」",
-            "Finn: “Maybe the sound of your guitar has the magic to keep evil away. Even when you play a simple melody, Coral, I can feel it deep in my heart.”"
+            "フィン「もしかすると、コーラルのギターの音には邪悪なものを寄せ付けないマジカルなパワーがあるのかもね。」",
+            "Finn: “Maybe the sound of your guitar has the magic to keep evil away.”"
+        ],
+        [
+            "フィン「実際、コーラルがシンプルなメロディをギターで弾くだけでなにか心に響くものを感じるよ。」",
+            "Finn: “Even when you play a simple melody, Coral, I can feel it deep in my heart.”"
         ],
         [
             "レイ「私も同じことを感じていたわ。」",
@@ -6225,13 +6243,13 @@ function recordPracticeChord(def,sequence,plan){
             "Finn: “It goes beyond technique. I think the magic comes from you, Coral.”"
         ],
         [
-            "オクタ「ふーん、それよりもイルカ国の料理は絶品だね。ここでしばらく暮らしたいくらいだぜ。」",
+            "オクタ「ふーん、それよりもイルカの国の料理は絶品だね。ここでしばらく暮らしたいくらいだぜ。」",
             "Octa: “Hmm… You know what’s amazing? The food here! I could live in the Dolphin Kingdom for a while.”"
         ]
     ],
     "warning": [
         [
-            "門番のイルカ「先生、大変です。なにか巨大な怪物がイルカ国に向かってきているという報告がありました。」",
+            "門番のイルカ「先生、大変です。なにか巨大な怪物がイルカの国に向かってきているという報告がありました。」",
             "Dolphin Guard: “Sir, urgent news! A huge monster is heading toward the Dolphin Kingdom!”"
         ],
         [
@@ -6250,7 +6268,7 @@ function recordPracticeChord(def,sequence,plan){
     "resonance": [
         [
             "フィン「あれ、おかしいなあ？・・・スイッチを押しても音が止まらないよ！どんどん音が大きくなってきてる。この城も共振して揺れ出してるよ！」",
-            "Finn: “That’s strange… I hit the switch, but it won’t stop! It’s getting louder and louder. The whole castle is shaking!”"
+            "Finn: “This is strange… I hit the switch, but it won’t stop! It’s getting louder and louder. The whole castle is shaking!”"
         ],
         [
             "オクタ「これって、めっちゃやばい展開じゃないの？」",
@@ -6555,8 +6573,8 @@ function recordPracticeChord(def,sequence,plan){
             "Moko: “Coral, thanks for letting me join the band. I’ll give it my all!”"
         ],
         [
-            "オクタ「お互いがんばろうぜー！」",
-            "Octa: “Let’s both give it our best!”"
+            "オクタ「みんなで頑張ろうぜー！」",
+            "Octa: “Let’s all give it our best!”"
         ],
         [
             "フィン「これで話が元に戻ったね。一件落着だ。」",
@@ -6575,6 +6593,70 @@ function recordPracticeChord(def,sequence,plan){
         [
             "コーラル「はい、大王様。最高のメンバーが集まりました。」",
             "Coral: “Yes, Your Majesty. I found the best bandmates I could wish for!”"
+        ],
+        [
+            "ダイオウイカ大王「みんなの力を合わせて、グッジーラを倒すのじゃ。」",
+            "King Squid: “Join forces, all of you, and defeat Gudzilla!”"
+        ],
+        [
+            "オクタ「あたしたちのバンド・サウンドがあれば何でもへちゃらだぜ。」",
+            "Octa: “With the sound we’ve got, this band can take on anything!”"
+        ],
+        [
+            "フィン「そんな簡単な相手じゃないと思うよ。」",
+            "Finn: “I don’t think Gudzilla will be quite that easy to beat.”"
+        ],
+        [
+            "レイ「グッジーラって何か弱点とか無いのかしら？大王様、何か分かりませんか？」",
+            "Rei: “I wonder if Gudzilla has a weakness. Do you know of any, Your Majesty?”"
+        ],
+        [
+            "ダイオウイカ大王「ワシにもよくわからんのじゃが、とにかく強大な悪のパワーを感じるぞ。」",
+            "King Squid: “I cannot say for certain, but I sense an immense evil power.”"
+        ],
+        [
+            "コーラル「大王様、私、よくわからないことがあるんです。」",
+            "Coral: “Your Majesty, there’s something I don’t understand.”"
+        ],
+        [
+            "コーラル「グッジーラがそんなに恐ろしい邪悪な存在なら、私たちやこの海の世界はすでにやられてしまっているのではないですか？」",
+            "Coral: “If Gudzilla really is that terrifying and evil, wouldn’t we and the whole ocean have been wiped out by now?”"
+        ],
+        [
+            "ダイオウイカ大王「うーん、どうじゃろう・・。」",
+            "King Squid: “Hmm... I wonder…”"
+        ],
+        [
+            "コーラル「今まで、バンドのみんながグッジーラの催眠術にかけられて私と対決したけど、どの対決もとっても楽しかったし、私のギターや音楽の能力も上がってる気がするの。」",
+            "Coral: “Everyone in the band challenged me while they were under Gudzilla’s spell. But every battle was so much fun! I think I’ve gotten better at playing guitar and grown as a musician, too.”"
+        ],
+        [
+            "フィン「うーん。まあ、もしもこの海の世界を潰すつもりなら、音楽対決なんてしないで各国を順番に潰していくだろうな。」",
+            "Finn: “Hmm. If Gudzilla wanted to destroy our world, I’d expect the kingdoms to fall one by one. Why bother with music battles?”"
+        ],
+        [
+            "レイ「何か、グッジーラには隠された秘密があるのよ、きっと。」",
+            "Rei: “There must be some secret about Gudzilla we’ve yet to uncover.”"
+        ],
+        [
+            "オクタ「とにかく、はやくグッジーラと音楽対決したいぜ。」",
+            "Octa: “Whatever it is, I can’t wait to take on Gudzilla in a music battle!”"
+        ],
+        [
+            "ダイオウイカ大王「グッジーラと直接対決して勝ったあかつきには、すべてのことが明らかになることじゃろう。だが、グッジーラとの対決がどんなものになるかはその時まで分からないから、気をつけねばならんぞ。」",
+            "King Squid: “When you face Gudzilla and win, all will be revealed. But take care. Until that moment comes, we cannot know what sort of battle awaits you.”"
+        ],
+        [
+            "ダイオウイカ大王「・・、おお、感じるぞ。グッジーラがこちらに近づいてきているようじゃ。みんな、準備はいいか？」",
+            "King Squid: “...Oh! I can sense it. Gudzilla is drawing near. Are you all ready?”"
+        ],
+        [
+            "コーラル/レイ/オクタ/フィン/モコ「はい！」",
+            "Coral/Rei/Octa/Finn/Moko: “Yes!”"
+        ],
+        [
+            "ダイオウイカ大王「では、サンゴの国の外にある大海底ステージでグッジーラを迎え打つのじゃ。」",
+            "King Squid: “Then go and meet Gudzilla on the Grand Seabed Stage outside the Coral Kingdom!”"
         ]
     ]
 };
@@ -6900,8 +6982,8 @@ function recordPracticeChord(def,sequence,plan){
   function finStartPrompt(){
     fin.phase='prompt';finClearHints();finStatus();
     const last=fin.index===fin.deck.length-1;
-    finPrompt(last?'フィン「なかなかやるじゃないの。ドラムのビートもいい感じだしね。それじゃあ、これは正解できるかしら？最後の1問は4小節メロディーよ。」':'フィン「私が弾くメロディを、ギターやMIDIキーボードで弾いてみてごらん。フフッ・・。」',
-      last?'Finn: “Not bad! I like that drum beat, too. Can you get this one? The last melody is four bars long.”':'Finn: “Try playing my melody on guitar or MIDI keyboard. Heh…”','スタート','Start',()=>finQueue(finBar));
+    finPrompt(last?'フィン「なかなかやるじゃないの。ドラムのビートもいい感じだしね。それじゃあ、これは正解できるかしら？最後の1問は4小節メロディーよ。」':'フィン「全部で30問。最初はイルカの国の国歌のメロディから出題だ。」',
+      last?'Finn: “Not bad! I like that drum beat, too. Can you get this one? The last melody is four bars long.”':'Finn: “There are 30 challenges in all. First up, the melody of the Dolphin Kingdom’s national anthem.”','スタート','Start',()=>finQueue(finBar));
   }
   function finViewport(){
     updateBoardViewport();updateScrollAffordance();
@@ -6979,7 +7061,7 @@ function recordPracticeChord(def,sequence,plan){
   }
   const finPracticeEnding = [
     ['侍従のイルカ「お嬢様、お楽しみのところ失礼いたします。お食事の用意ができました。」','Steward: “Your Highness, forgive me for interrupting your fun. Dinner is served.”'],
-    ['フィン「うん。じゃあ、そろそろ終わりにしよう。ドラマーさん、ありがとう。」','Finn: “Okay, let’s wrap it up. Thanks for playing drums for us!”'],
+    ['フィン「うん。じゃあ、そろそろ終わりにしよう。オクタ、ありがとう。」','Finn: “Okay, let’s wrap it up. Thanks, Octa!”'],
     ['オクタ「えー、せっかくいい感じでグルーヴしてたのにー。ま、ちょうどお腹も空いたしな。コーラル、終わるよ。」','Octa: “Aw, we were just getting into the groove! Well, I’m getting hungry anyway. Coral, let’s call it a day.”']
   ];
   function showFinPracticeEnding(index=0){
