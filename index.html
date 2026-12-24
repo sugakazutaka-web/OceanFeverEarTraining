@@ -8015,22 +8015,22 @@ extraUIReady=true;refreshExtraUI();
     <span data-en="Detected → Answer">検出音 → 解答音</span><output id="pickup-note">—</output>
   </div>
   <p role="status" id="pickup-status"></p>
+  <p id="pickup-info" style="font-size:12px;overflow-wrap:anywhere"></p>
   <div class="pickup-pair">
     <button type="button" class="secondary" id="pickup-connect">接続</button>
     <button type="button" class="primary-btn" id="pickup-close" data-en="Close">閉じる</button>
   </div>
 </dialog>
 <script>
-// Runs on the audio rendering thread. Only levels, note numbers and onset times leave it.
-function installPickupProcessor(){
-  class PickupProcessor extends AudioWorkletProcessor {
-    constructor(options){
-      super();
+// Both the audio worklet and the compatibility path use the same detector.
+class InstrumentDetector {
+    constructor(sampleRate,settings,send){
+      this.sampleRate=sampleRate;
+      this.send=send;
       this.stride=Math.max(1,Math.round(sampleRate/10000));
       this.rate=sampleRate/this.stride;
       this.hop=Math.round(this.rate*.008);
-      this.port.onmessage=event=>this.configure(event.data);
-      this.configure(options.processorOptions);
+      this.configure(settings);
     }
     configure(settings){
       this.settings=settings;
@@ -8042,11 +8042,9 @@ function installPickupProcessor(){
       this.count=0;
       this.sum=0;
       this.offset=0;
-      this.peaks=new Float32Array(2);
       this.energy=0;
       this.envelope=0;
       this.lastHit=-1;
-      this.lastMeter=-1;
       this.sounding=false;
       this.pending=false;
       this.held=null;
@@ -8113,28 +8111,12 @@ function installPickupProcessor(){
       if(!this.pending && (this.held===note || rms<this.gate))return;
       if(this.stable<(this.pending?2:4) || time-this.lastHit<.075)return;
       const at=this.pending ? this.attack : this.firstStable-windowSeconds/2;
-      this.port.postMessage({note,at,revision:this.settings.revision});
+      this.send({note,at,revision:this.settings.revision});
       this.held=note;
       this.pending=false;
       this.lastHit=time;
     }
-    process(inputs){
-      // Measure both USB channels before choosing a channel for pitch detection.
-      const channels=inputs[0];
-      const count=Math.min(channels.length,2);
-      for(let ch=0;ch<count;ch++){
-        const samples=channels[ch];
-        let peak=this.peaks[ch];
-        for(let i=0;i<samples.length;i++)peak=Math.max(peak,Math.abs(samples[i]));
-        this.peaks[ch]=peak;
-      }
-      if(currentTime-this.lastMeter>=.065){
-        this.port.postMessage({levels:this.peaks,count,revision:this.settings.revision});
-        this.peaks.fill(0);
-        this.lastMeter=currentTime;
-      }
-      const data=channels[count===1 ? 0 : this.settings.channel];
-      if(!data)return true;
+    process(data,start){
       for(let i=0;i<data.length;i++){
         this.sum+=data[i];
         if(++this.count<this.stride)continue;
@@ -8144,12 +8126,30 @@ function installPickupProcessor(){
         this.samples[this.samples.length-this.hop+this.offset]=value;
         this.energy+=value*value;
         if(++this.offset===this.hop){
-          this.analyze(currentTime+i/sampleRate);
+          this.analyze(start+i/this.sampleRate);
           this.samples.copyWithin(0,this.hop);
           this.offset=0;
           this.energy=0;
         }
       }
+    }
+}
+function installPickupProcessor(){
+  class PickupProcessor extends AudioWorkletProcessor {
+    constructor(options){
+      super();
+      this.detector=new InstrumentDetector(sampleRate,options.processorOptions,data=>this.port.postMessage(data));
+      this.port.onmessage=event=>this.detector.configure(event.data);
+      this.lastCheck=-1;
+    }
+    process(inputs){
+      const channels=inputs[0];
+      if(currentTime-this.lastCheck>=.25){
+        this.port.postMessage({channels:channels.length});
+        this.lastCheck=currentTime;
+      }
+      const data=channels[channels.length===1 ? 0 : this.detector.settings.channel];
+      if(data)this.detector.process(data,currentTime);
       return true;
     }
   }
@@ -8161,7 +8161,8 @@ const pickupInput=(()=>{
   const gate=get('gate'), readout=get('note'), status=get('status');
   const meters=[get('meter'),get('meter2')], decibels=[get('db1'),get('db2')];
   const health=get('health');
-  let lastReport=0, healthTimer;
+  let healthTimer;
+  const info=get('info');
   const connect=get('connect'), close=get('close'), open=get('open');
   const welcome=document.createElement('button');
   welcome.id='pickup-welcome';
@@ -8225,14 +8226,14 @@ const pickupInput=(()=>{
     for(const meter of meters)meter.value=0;
     for(const label of decibels)label.textContent='—';
     health.textContent='';
-    session?.node.port.postMessage(settings());
+    if(session?.detector)session.detector.configure(settings());
+    else session?.node?.port.postMessage(settings());
     update();
   }
   function displayPitch(note){
     return noteName(note)+(Math.floor(note/12)-1);
   }
   function levels(data){
-    lastReport=performance.now();
     const mono=data.count===1;
     if(data.count)channel.options[1].disabled=mono;
     if(mono && channel.value!=='0'){
@@ -8250,7 +8251,9 @@ const pickupInput=(()=>{
     }
     const threshold=10**(Number(gate.value)/20);
     let text='';
-    if(session.track.muted || !data.count){
+    if(audioContext.state!=='running'){
+      text=formText('音声処理が一時停止しています。','Audio processing paused.');
+    }else if(session.track.muted || !data.count){
       text=formText('ブラウザから音声が届いていません。','No audio stream from the browser.');
     }else if(mono){
       text=formText('モノラル入力です。CH 1を使用します。','Mono input. Using CH 1.');
@@ -8263,11 +8266,13 @@ const pickupInput=(()=>{
     if(health.textContent!==text)health.textContent=text;
   }
   function receive({data}){
-    if(!session || data.revision!==revision || document.hidden)return;
-    if(data.levels){
-      levels(data);
+    if(!session)return;
+    if(data.channels!==undefined){
+      session.lastCheck=audioContext.currentTime;
+      session.channels=data.channels;
       return;
     }
+    if(data.revision!==revision || document.hidden)return;
     const pitch=data.note+Number(instrument.value);
     if(dialog.open){
       readout.textContent=displayPitch(data.note)+' → '+displayPitch(pitch);
@@ -8293,18 +8298,87 @@ const pickupInput=(()=>{
       open.textContent=displayPitch(pitch)+formText(' 音域外',' out of range');
     }
   }
-  function disconnect(){
-    clearInterval(healthTimer);
-    if(session){
-      const {node,source,track}=session;
-      session=null;
+  function monitor(){
+    const state=session;
+    if(!state || document.hidden)return;
+    const ctx=audioContext;
+    if(!state.detector && ctx.currentTime-state.lastCheck>1.5)useCompatibility(state);
+    if(!dialog.open || state!==session)return;
+    const details=state.track.getSettings();
+    const count=state.channels || details.channelCount || 2;
+    const peaks=state.analysers.map(analyser=>{
+      analyser.getFloatTimeDomainData(state.samples);
+      let peak=0;
+      for(const value of state.samples)peak=Math.max(peak,Math.abs(value));
+      return peak;
+    });
+    levels({levels:peaks,count});
+    // Hold a short pluck long enough to read the diagnostic after playing.
+    const now=performance.now();
+    const held=state.highs.map((entry,ch)=>{
+      if(now-entry.time>=5000 || peaks[ch]>entry.peak){
+        entry.peak=peaks[ch];
+        entry.time=now;
+      }
+      if(ch>=count)return '—';
+      return entry.peak>0 ? Math.round(20*Math.log10(entry.peak))+' dB' : '−∞';
+    });
+    const mode=state.detector?'Compatibility':'AudioWorklet';
+    const parts=[state.track.readyState, state.track.muted?'muted':'unmuted',ctx.state,
+      (details.sampleRate || '?')+' → '+ctx.sampleRate+' Hz',count+' ch',mode];
+    if(!state.detector && state.channels===0)parts.push('no input frames');
+    parts.push(formText('ピーク保持 5秒','Peak hold 5s')+'  CH 1 '+held[0]+' / CH 2 '+held[1]);
+    const report=parts.join(' · ');
+    if(info.textContent!==report)info.textContent=report;
+  }
+  function removeProcessor(state){
+    const node=state.node;
+    if(!node)return;
+    if(node.port){
       node.port.onmessage=null;
       node.port.close();
       node.onprocessorerror=null;
-      source.disconnect();
-      node.disconnect();
-      track.stop();
-      clockUsers.delete(node);
+    }else node.onaudioprocess=null;
+    state.source.disconnect(node);
+    node.disconnect();
+    state.node=null;
+  }
+  function useCompatibility(state){
+    if(session!==state || state.detector)return;
+    try{
+      removeProcessor(state);
+      const ctx=audioContext;
+      const count=state.track.getSettings().channelCount===1 ? 1 : 2;
+      const node=ctx.createScriptProcessor(1024,count,1);
+      state.detector=new InstrumentDetector(ctx.sampleRate,settings(),data=>receive({data}));
+      state.channels=count;
+      node.onaudioprocess=event=>{
+        if(session!==state)return;
+        const input=event.inputBuffer;
+        const data=input.getChannelData(count===1?0:Number(channel.value));
+        state.detector.process(data,ctx.currentTime-input.duration);
+      };
+      state.source.connect(node);
+      state.node=node;
+      node.connect(ctx.destination);
+    }catch(error){
+      lost();
+      info.textContent=error.name+' · '+error.message;
+    }
+  }
+  function disconnect(){
+    clearInterval(healthTimer);
+    info.textContent='';
+    if(session){
+      const state=session;
+      session=null;
+      removeProcessor(state);
+      state.source.disconnect();
+      state.splitter.disconnect();
+      for(const analyser of state.analysers)analyser.disconnect();
+      state.silence.disconnect();
+      state.track.stop();
+      clockUsers.delete(state);
       queueAudioIdle();
     }
     channel.options[1].disabled=false;
@@ -8319,24 +8393,19 @@ const pickupInput=(()=>{
   async function start(){
     if(busy)return;
     const selected=device.value;
+    let stage="AudioContext";
     disconnect();
     busy=true;
     update();
     let stream;
     try{
-      if(!media?.getUserMedia || !window.AudioWorkletNode){
+      if(!media?.getUserMedia){
         message=['HTTPSで開き、音声入力に対応したブラウザをお使いください。','Open via HTTPS in a browser with audio input support.'];
         return;
       }
       const ctx=ensureAudio();
       await unlockAudio();
-      if(loadedContext!==ctx){
-        const code='('+installPickupProcessor.toString()+')()';
-        const url=URL.createObjectURL(new Blob([code],{type:'text/javascript'}));
-        try{await ctx.audioWorklet.addModule(url);}
-        finally{URL.revokeObjectURL(url);}
-        loadedContext=ctx;
-      }
+      stage='getUserMedia';
       if(!dialog.open)return;
       const audio={echoCancellation:false,noiseSuppression:false,autoGainControl:false,channelCount:{ideal:2}};
       if(selected)audio.deviceId={exact:selected};
@@ -8348,41 +8417,68 @@ const pickupInput=(()=>{
         channel.value='0';
         channel.options[1].disabled=true;
       }
+      stage='MediaStreamSource';
       const source=ctx.createMediaStreamSource(stream);
-      const node=new AudioWorkletNode(ctx,'ocean-pickup',{
-        numberOfInputs:1,numberOfOutputs:1,outputChannelCount:[1],
-        channelCountMode:'max',channelInterpretation:'discrete',processorOptions:settings()
+      // Route USB left and right to independent native meters, even if pitch detection stalls.
+      const splitter=ctx.createChannelSplitter(2);
+      const silence=ctx.createGain();
+      silence.gain.value=0;
+      silence.connect(ctx.destination);
+      const analysers=[0,1].map(ch=>{
+        const analyser=ctx.createAnalyser();
+        analyser.fftSize=4096;
+        splitter.connect(analyser,ch);
+        analyser.connect(silence);
+        return analyser;
       });
-      session={node,source,track,stream};
-      lastReport=performance.now();
-      healthTimer=setInterval(()=>{
-        if(dialog.open && performance.now()-lastReport>1500){
-          health.textContent=formText('入力処理が停止中です。解除して再接続してください。','Audio processing stopped. Disconnect and reconnect.');
+      source.connect(splitter);
+      const state={source,stream,track,splitter,silence,analysers,samples:new Float32Array(4096),
+        highs:[{peak:0,time:0},{peak:0,time:0}],lastCheck:ctx.currentTime,channels:null,node:null,detector:null};
+      session=state;
+      track.onended=()=>{if(session===state)lost();};
+      clockUsers.add(state);
+      stage='AudioWorklet';
+      try{
+        if(loadedContext!==ctx){
+          const code=InstrumentDetector.toString()+'\n('+installPickupProcessor.toString()+')()';
+          const url=URL.createObjectURL(new Blob([code],{type:'text/javascript'}));
+          try{await ctx.audioWorklet.addModule(url);}
+          finally{URL.revokeObjectURL(url);}
+          loadedContext=ctx;
         }
-      },750);
-      node.port.onmessage=receive;
-      node.onprocessorerror=()=>{if(session?.node===node)lost();};
-      track.onended=()=>{if(session?.track===track)lost();};
-      // The processor leaves its output silent. Monitor via the interface.
-      source.connect(node);
-      node.connect(ctx.destination);
-      clockUsers.add(node);
+        if(session!==state)return;
+        const node=new AudioWorkletNode(ctx,'ocean-pickup',{
+          numberOfInputs:1,numberOfOutputs:1,outputChannelCount:[1],
+          channelCountMode:'max',channelInterpretation:'discrete',processorOptions:settings()
+        });
+        node.port.onmessage=receive;
+        node.onprocessorerror=()=>useCompatibility(state);
+        source.connect(node);
+        state.node=node;
+        node.connect(ctx.destination);
+      }catch{
+        useCompatibility(state);
+      }
+      if(session!==state)return;
+      state.lastCheck=ctx.currentTime;
+      healthTimer=setInterval(monitor,50);
+      stage='AudioContext';
       await unlockAudio();
       await listDevices();
     }catch(error){
       disconnect();
+      info.textContent=stage+' · '+error.name+' · '+error.message;
       message=error.name==='NotAllowedError'
         ? ['ブラウザとMacのマイクへのアクセスを許可してください。','Allow microphone access in your browser and macOS.']
         : ['音声入力を開始できません。接続先とブラウザの設定を確認してください。','Could not start input. Check your device and browser settings.'];
     }finally{
-      if(!session)stream?.getTracks().forEach(track=>track.stop());
+      if(session?.stream!==stream)stream?.getTracks().forEach(track=>track.stop());
       busy=false;
       update();
     }
   }
   function show(){
     if(session)ensureAudio();
-    lastReport=performance.now();
     update();
     dialog.showModal();
     listDevices();
