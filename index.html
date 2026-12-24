@@ -8007,8 +8007,9 @@ extraUIReady=true;refreshExtraUI();
   <label><span data-en="Input threshold">検出する最小音量</span>　<output id="pickup-threshold">−45 dB</output>
     <input type="range" min="-65" max="-20" step="1" value="-45" id="pickup-gate">
   </label>
+  <small data-en="Move right to reject more noise. Pick each note separately.">右に動かすと小さな音を除外できます。1音ずつ弾き直してください。</small>
   <div id="pickup-readout">
-    <span data-en="Input levels">入力レベル</span>
+    <span data-en="Input levels above threshold">しきい値以上の入力レベル</span>
     <div class="input-row"><span>CH 1</span><meter id="pickup-meter" aria-label="CH 1" min="0" max="75" value="0"></meter><output id="pickup-db1">—</output></div>
     <div class="input-row"><span>CH 2</span><meter id="pickup-meter2" aria-label="CH 2" min="0" max="75" value="0"></meter><output id="pickup-db2">—</output></div>
     <p id="pickup-health"></p>
@@ -8043,14 +8044,17 @@ class InstrumentDetector {
       this.sum=0;
       this.offset=0;
       this.energy=0;
+      this.previousEnergy=0;
+      this.olderEnergy=0;
       this.envelope=0;
-      this.lastHit=-1;
-      this.sounding=false;
+      this.lastAttack=-Infinity;
+      this.armed=true;
       this.pending=false;
-      this.held=null;
       this.candidate=null;
       this.stable=0;
       this.quiet=0;
+      this.meterPeak=0;
+      this.meterHops=0;
     }
     pitch(){
       // YIN cumulative mean normalized difference, followed by parabolic refinement.
@@ -8074,47 +8078,51 @@ class InstrumentDetector {
       return null;
     }
     analyze(time){
-      const rms=Math.sqrt(this.energy/this.hop);
-      const rise=rms>this.envelope*2.2;
+      // Three hops average out the large level swings within a low bass cycle.
+      const rms=Math.sqrt((this.energy+this.previousEnergy+this.olderEnergy)/(3*this.hop));
+      this.olderEnergy=this.previousEnergy;
+      this.previousEnergy=this.energy;
+      this.meterPeak=Math.max(this.meterPeak,rms);
+      if(++this.meterHops===6){
+        this.send({rms:this.meterPeak,revision:this.settings.revision});
+        this.meterPeak=0;
+        this.meterHops=0;
+      }
+
+      // One answer per attack. A fading fundamental can leave a louder harmonic.
+      // A pitch change alone must never re-arm the detector.
+      const rise=rms>this.envelope*2.1;
       this.envelope=Math.max(rms,this.envelope*.88);
-      if(rms<this.gate*.65){
-        if(++this.quiet>=3){
-          this.sounding=false;
-          this.pending=false;
-          this.held=null;
-          this.stable=0;
-        }
+      if(rms<this.gate){
+        this.stable=0;
+        this.pending=false;
+        if(rms<this.gate*.7){
+          if(++this.quiet>=4)this.armed=true;
+        }else this.quiet=0;
         return;
       }
       this.quiet=0;
-      if(rms>=this.gate && (!this.sounding || (rise && time-this.lastHit>.085 && !this.pending))){
-        this.sounding=true;
+      if(!this.pending && (this.armed || rise) && time-this.lastAttack>=.115){
+        this.armed=false;
         this.pending=true;
-        this.attack=time-this.hop/this.rate;
+        this.lastAttack=time-this.hop/this.rate;
         this.stable=0;
       }
-      if(!this.sounding)return;
-      const windowSeconds=this.samples.length/this.rate;
-      if(this.pending && time-this.attack<windowSeconds*.9)return;
-      const note=this.pitch();
-      if(note===null){
-        this.stable=0;
-        if(time-this.attack>.15)this.pending=false;
+      if(!this.pending)return;
+      const age=time-this.lastAttack;
+      if(age>.18){
+        this.pending=false;
         return;
       }
-      if(this.candidate!==note || !this.stable){
+      if(age<this.samples.length/this.rate)return;
+      const note=this.pitch();
+      if(note===null || note!==this.candidate){
         this.candidate=note;
-        this.firstStable=time;
         this.stable=0;
       }
-      this.stable++;
-      if(!this.pending && (this.held===note || rms<this.gate))return;
-      if(this.stable<(this.pending?2:4) || time-this.lastHit<.075)return;
-      const at=this.pending ? this.attack : this.firstStable-windowSeconds/2;
-      this.send({note,at,revision:this.settings.revision});
-      this.held=note;
+      if(note===null || ++this.stable<3)return;
       this.pending=false;
-      this.lastHit=time;
+      this.send({note,at:this.lastAttack,revision:this.settings.revision});
     }
     process(data,start){
       for(let i=0;i<data.length;i++){
@@ -8228,6 +8236,7 @@ const pickupInput=(()=>{
     health.textContent='';
     if(session?.detector)session.detector.configure(settings());
     else session?.node?.port.postMessage(settings());
+    if(session)session.detectorLevel=null;
     update();
   }
   function displayPitch(note){
@@ -8242,14 +8251,15 @@ const pickupInput=(()=>{
     }
     if(!dialog.open)return;
     const selected=Number(channel.value);
-    for(let ch=0;ch<2;ch++){
-      const peak=data.levels[ch];
-      const db=peak>0 ? Math.round(20*Math.log10(peak)) : -Infinity;
-      meters[ch].value=ch<data.count ? Math.max(0,75+db) : 0;
-      meters[ch].parentElement.classList.toggle('selected',ch===selected);
-      decibels[ch].textContent=ch>=data.count ? '—' : db<=-75 ? '≤ −75 dB' : db+' dB';
-    }
     const threshold=10**(Number(gate.value)/20);
+    for(let ch=0;ch<2;ch++){
+      const level=data.levels[ch];
+      const above=ch<data.count && level>=threshold;
+      const db=above ? Math.round(20*Math.log10(level)) : -Infinity;
+      meters[ch].value=above ? 75+db : 0;
+      meters[ch].parentElement.classList.toggle('selected',ch===selected);
+      decibels[ch].textContent=ch>=data.count ? '—' : above ? db+' dB' : '< '+gate.value+' dB';
+    }
     let text='';
     if(audioContext.state!=='running'){
       text=formText('音声処理が一時停止しています。','Audio processing paused.');
@@ -8260,8 +8270,8 @@ const pickupInput=(()=>{
     }else if(data.levels[selected]<threshold && data.levels[1-selected]>=threshold){
       const other=2-selected;
       text=formText('CH '+other+' に信号があります。','Signal on CH '+other+'.');
-    }else if(Math.max(...data.levels)<.00018){
-      text=formText('入力待ちです。楽器を弾いてください。','Waiting for a signal. Play a note.');
+    }else if(data.levels[selected]<threshold){
+      text=formText('しきい値未満・入力待ち','Below threshold · Waiting for a note');
     }
     if(health.textContent!==text)health.textContent=text;
   }
@@ -8273,6 +8283,10 @@ const pickupInput=(()=>{
       return;
     }
     if(data.revision!==revision || document.hidden)return;
+    if(data.rms!==undefined){
+      session.detectorLevel={value:data.rms,time:performance.now()};
+      return;
+    }
     const pitch=data.note+Number(instrument.value);
     if(dialog.open){
       readout.textContent=displayPitch(data.note)+' → '+displayPitch(pitch);
@@ -8306,13 +8320,25 @@ const pickupInput=(()=>{
     if(!dialog.open || state!==session)return;
     const details=state.track.getSettings();
     const count=state.channels || details.channelCount || 2;
-    const peaks=state.analysers.map(analyser=>{
+    const peaks=[];
+    const values=state.analysers.map(analyser=>{
       analyser.getFloatTimeDomainData(state.samples);
-      let peak=0;
-      for(const value of state.samples)peak=Math.max(peak,Math.abs(value));
-      return peak;
+      let peak=0,energy=0;
+      const length=Math.min(state.samples.length,Math.round(ctx.sampleRate*.024));
+      for(let i=0;i<state.samples.length;i++){
+        const value=state.samples[i];
+        peak=Math.max(peak,Math.abs(value));
+        if(i>=state.samples.length-length)energy+=value*value;
+      }
+      peaks.push(peak);
+      return Math.sqrt(energy/length);
     });
-    levels({levels:peaks,count});
+    // Use the exact detector reading on the active channel, with independent
+    // native meters for the other input and when the processor is unavailable.
+    if(state.detectorLevel && performance.now()-state.detectorLevel.time<150){
+      values[Number(channel.value)]=state.detectorLevel.value;
+    }
+    levels({levels:values,count});
     // Hold a short pluck long enough to read the diagnostic after playing.
     const now=performance.now();
     const held=state.highs.map((entry,ch)=>{
@@ -8327,7 +8353,7 @@ const pickupInput=(()=>{
     const parts=[state.track.readyState, state.track.muted?'muted':'unmuted',ctx.state,
       (details.sampleRate || '?')+' → '+ctx.sampleRate+' Hz',count+' ch',mode];
     if(!state.detector && state.channels===0)parts.push('no input frames');
-    parts.push(formText('ピーク保持 5秒','Peak hold 5s')+'  CH 1 '+held[0]+' / CH 2 '+held[1]);
+    parts.push(formText('判定前のピーク保持 5秒','Raw peak hold 5s')+'  CH 1 '+held[0]+' / CH 2 '+held[1]);
     const report=parts.join(' · ');
     if(info.textContent!==report)info.textContent=report;
   }
@@ -8504,7 +8530,7 @@ const pickupInput=(()=>{
   return {
     get analysisDelay(){
       if(!session)return 0;
-      return instrument.value==='12' ? .14 : .09;
+      return instrument.value==='12' ? .16 : .11;
     }
   };
 })();
