@@ -7986,7 +7986,8 @@ extraUIReady=true;refreshExtraUI();
 #pickup-dialog .input-row{display:grid;grid-template-columns:44px 1fr 68px;align-items:center;gap:8px;font-variant-numeric:tabular-nums}
 #pickup-dialog .input-row output{text-align:right}
 #pickup-dialog .input-row.selected{color:#ffdf83}
-#pickup-dialog #pickup-health{margin:4px 0 10px;color:#ffdf83;font-size:13px}
+#pickup-dialog #pickup-health{min-height:20px;margin:4px 0 10px;color:#ffdf83;font-size:13px}
+@media(max-width:360px){#pickup-dialog #pickup-health{min-height:40px}}
 #pickup-readout{background:#03192f;border-radius:12px;padding:12px;margin:16px 0 8px;color:#9adff2;font-size:14px}
 #pickup-note{display:block;font-size:25px;color:#ffdf83;text-align:center;font-weight:bold}
 #pickup-dialog #pickup-status{margin:6px 0 14px;overflow-wrap:anywhere}
@@ -8007,7 +8008,7 @@ extraUIReady=true;refreshExtraUI();
   <label><span data-en="Input threshold">検出する最小音量</span>　<output id="pickup-threshold">−45 dB</output>
     <input type="range" min="-65" max="-20" step="1" value="-45" id="pickup-gate">
   </label>
-  <small data-en="Move right to reject more noise. Pick each note separately.">右に動かすと小さな音を除外できます。1音ずつ弾き直してください。</small>
+  <small data-en="Move right to reject more noise. Play one note at a time.">右に動かすと小さな音を除外できます。単音で演奏してください。</small>
   <div id="pickup-readout">
     <span data-en="Input levels above threshold">しきい値以上の入力レベル</span>
     <div class="input-row"><span>CH 1</span><meter id="pickup-meter" aria-label="CH 1" min="0" max="75" value="0"></meter><output id="pickup-db1">—</output></div>
@@ -8050,6 +8051,7 @@ class InstrumentDetector {
       this.lastAttack=-Infinity;
       this.armed=true;
       this.pending=false;
+      this.held=null;
       this.candidate=null;
       this.stable=0;
       this.quiet=0;
@@ -8073,6 +8075,8 @@ class InstrumentDetector {
         if(p<this.minLag || d[p]>.14 || d[p]>d[p-1] || d[p]>=d[lag])continue;
         const refinement=.5*(d[p-1]-d[p+1])/(d[p-1]-2*d[p]+d[p+1]);
         const midi=69+12*Math.log2(this.rate/(p+refinement)/440);
+        this.pitchError=d[p];
+        this.detuning=Math.abs(midi-Math.round(midi));
         return Math.round(midi);
       }
       return null;
@@ -8089,15 +8093,17 @@ class InstrumentDetector {
         this.meterHops=0;
       }
 
-      // One answer per attack. A fading fundamental can leave a louder harmonic.
-      // A pitch change alone must never re-arm the detector.
+      // A fresh attack allows the same note to be played again.
       const rise=rms>this.envelope*2.1;
       this.envelope=Math.max(rms,this.envelope*.88);
       if(rms<this.gate){
         this.stable=0;
         this.pending=false;
         if(rms<this.gate*.7){
-          if(++this.quiet>=4)this.armed=true;
+          if(++this.quiet>=4){
+            this.armed=true;
+            this.held=null;
+          }
         }else this.quiet=0;
         return;
       }
@@ -8105,24 +8111,47 @@ class InstrumentDetector {
       if(!this.pending && (this.armed || rise) && time-this.lastAttack>=.115){
         this.armed=false;
         this.pending=true;
+        this.held=null;
         this.lastAttack=time-this.hop/this.rate;
         this.stable=0;
       }
-      if(!this.pending)return;
+      if(!this.pending && this.held===null)return;
       const age=time-this.lastAttack;
-      if(age>.18){
+      if(this.pending && age>.18){
         this.pending=false;
         return;
       }
       if(age<this.samples.length/this.rate)return;
       const note=this.pitch();
-      if(note===null || note!==this.candidate){
+      if(note===null || note===this.held || (!this.pending && this.detuning>.4)){
+        this.stable=0;
+        return;
+      }
+      // Legato needs a longer stable pitch than a picked note. Keep the
+      // timestamp of the transition for the rhythm games.
+      if(!this.stable || note!==this.candidate){
         this.candidate=note;
         this.stable=0;
+        this.overtone=false;
+        this.changeAt=time-this.samples.length/(2*this.rate);
       }
-      if(note===null || ++this.stable<3)return;
+      if(++this.stable<(this.pending?3:7))return;
+      if(!this.pending){
+        // Reject weak residual hum and a harmonic gradually overtaking
+        // the fundamental. A clean octave transition remains playable.
+        if(rms<this.gate*1.3 && rms<this.heldLevel*.15)return;
+        const ratio=2**((note-this.held)/12);
+        if(this.stable===7){
+          this.overtone=ratio>=2 && Math.abs(ratio-Math.round(ratio))<.08 && this.pitchError>.04;
+        }
+        if(this.overtone)return;
+      }
+      const at=this.pending ? this.lastAttack : this.changeAt;
+      this.heldLevel=rms;
+      this.held=note;
       this.pending=false;
-      this.send({note,at:this.lastAttack,revision:this.settings.revision});
+      this.stable=0;
+      this.send({note,at,revision:this.settings.revision});
     }
     process(data,start){
       for(let i=0;i<data.length;i++){
