@@ -1114,6 +1114,7 @@ body.octa-battle .manta-status{font-weight:700;font-variant-numeric:tabular-nums
               <label for="midi-connect">MIDI</label>
               <div class="setting-options"><button type="button" class="setting-opt-btn" id="midi-connect">接続</button></div>
               <small id="midi-status" role="status"></small>
+              <button type="button" id="pickup-open" aria-haspopup="dialog">音声入力</button>
             </div>
 
             <!-- English ON / OFF 設定 -->
@@ -3337,6 +3338,7 @@ function recordPracticeChord(def,sequence,plan){
         showResult(false);
       } else {
         game.phase = 'guess';
+        game.pickupFrom=audioContext?.currentTime || 0;
         const currentAnsLen = game.answers.length;
         const msg = currentAnsLen > 0
           ? t('guessNextPrompt', currentAnsLen + 1, total)
@@ -3415,6 +3417,14 @@ function recordPracticeChord(def,sequence,plan){
       }
     }
 
+    function answerPosition(pitch) {
+      if (formPractice()) {
+        const remaining = game.target.find(p => p.midi === pitch && !game.answers.includes(p));
+        if (remaining) return remaining;
+      }
+      return positions.find(pos => pos.midi === pitch);
+    }
+
     function receiveMidiInput({ currentTarget, data }) {
       const [status, pitch, velocity] = data;
       const type = status & 0xf0;
@@ -3439,7 +3449,7 @@ function recordPracticeChord(def,sequence,plan){
         midiVoices.set(key, { portId, stop: play(pitch, null) });
         return;
       }
-      const position = (formPractice() && game.target.find(p => p.midi === pitch && !game.answers.includes(p))) || positions.find(pos => pos.midi === pitch);
+      const position = answerPosition(pitch);
       if (!position) {
         midiError = 'range';
         updateMidiStatus();
@@ -5024,7 +5034,8 @@ function recordPracticeChord(def,sequence,plan){
     centerForm(); setStatus(null,t('chordPlaying'));
     await wait(playChord(game.chordMidiNotes));
     if (generation !== gameGeneration) return;
-    game.phase = 'guess'; formProgress(); syncFormControls();
+    game.phase = 'guess';
+        game.pickupFrom=audioContext?.currentTime || 0; formProgress(); syncFormControls();
   }
   function formProgress() {
     setStatus(null,'');
@@ -5958,7 +5969,7 @@ function recordPracticeChord(def,sequence,plan){
       if(phrase%16<8&&octaRhythms[q].includes(slot))octaHit('block',at);
     }
     const elapsed=(now-octa.start)/octaStep-8;
-    if(octa.expected<octa.targets.length&&now>octa.targets[octa.expected]+octaWindow+1e-6){octaResult(false);return;}
+    if(octa.expected<octa.targets.length&&now>octa.targets[octa.expected]+octaWindow+pickupInput.analysisDelay+1e-6){octaResult(false);return;}
     const completed=Math.floor(elapsed/16);
     if(completed>octa.completed && (elapsed<octa.totalTicks-8 || octa.expected===octa.targets.length)){
       octa.completed=completed;showBattleCorrect();
@@ -5969,12 +5980,12 @@ function recordPracticeChord(def,sequence,plan){
       (q+1)+'/22　'+(elapsed%16<8?formText('聴く','Listen'):formText('叩く','Tap'));
     if(octa.lastLabel!==label){mantaStatus.textContent=label;octa.lastLabel=label;}
   }
-  function octaTap(){
+  function octaTap(now=audioContext.currentTime){
     if(!octa||octa.paused||manta.mode!=='octa')return;
-    const now=audioContext.currentTime,elapsed=(now-octa.start)/octaStep-8;
+    const elapsed=(now-octa.start)/octaStep-8;
     const target=octa.targets[octa.expected];
     if(target!==undefined&&Math.abs(now-target)<=octaWindow+1e-6){
-      octa.expected++;octaHit('block',now);return;
+      octa.expected++;octaHit('block',audioContext.currentTime);return;
     }
     if(elapsed>=0&&elapsed%16>=8&&elapsed<(octa.totalTicks-8))octaResult(false);
   }
@@ -6895,7 +6906,7 @@ function recordPracticeChord(def,sequence,plan){
       note.cell.classList.add('manta-first');
       note.cell.animate([{opacity:.55},{opacity:1}],{duration:90});
     }
-    mokoExpire(state,time);
+    mokoExpire(state,time-pickupInput.analysisDelay);
     if(state!==moko)return;
     state.frame=requestAnimationFrame(mokoFrame);
   }
@@ -6909,17 +6920,21 @@ function recordPracticeChord(def,sequence,plan){
     }
   }
   function mokoTap(pos){
-    const state=moko;
-    if(!state?.source || pos.fret>4)return;
-    const time=audioContext.currentTime-state.start;
-    if(time<0)return;
+    const now=audioContext.currentTime;
+    if(!moko?.source || pos.fret>4 || now<moko.start)return;
     startHeldNote(pos,true);
+    mokoAnswer(pos.midi,now);
+  }
+  function mokoAnswer(pitch,now){
+    const state=moko;
+    if(!state?.source || now<state.start)return;
+    const time=now-state.start;
     mokoExpire(state,time);
     if(state!==moko)return;
     const note=state.notes[state.cursor];
     const onBeat=note && Math.abs(time-note.at)<=octaWindow+1e-6;
     if(onBeat)state.cursor++;
-    if(!onBeat || note.pitch!==pos.midi){
+    if(!onBeat || note.pitch!==pitch){
       mokoMiss(state);
     }
   }
@@ -7852,7 +7867,7 @@ mxlStart.addEventListener('click',()=>{
 });
 document.addEventListener('visibilitychange',()=>{
   if(document.hidden&&sessionMode==='mxl'&&game.phase==='playing'&&game.originalQuestion){
-    gameGeneration++;activeVoices.forEach(stop=>stop());game.phase='guess';
+    gameGeneration++;activeVoices.forEach(stop=>stop());game.phase='guess';game.pickupFrom=audioContext?.currentTime || 0;
     startButton.disabled=replayButton.disabled=instrumentSelect.disabled=false;
     setStatus(null,appSettings.lang==='on'?'Playback paused. Press Listen Again.':'再生を中断しました。「もう一度聴く」で再生してください。');
     updateStartButton();refreshExtraUI();
@@ -7952,6 +7967,391 @@ extraUIReady=true;refreshExtraUI();
   window.addEventListener('resize', scheduleScaleTitleSpace);
   document.fonts.ready.then(scheduleScaleTitleSpace);
   scheduleScaleTitleSpace();
+})();
+</script>
+<style>
+#pickup-open,#pickup-welcome{font-size:14px;min-height:38px;padding:6px 11px;white-space:nowrap;border:1px solid #62cbe6;background:#083355;color:#c5f5ff;border-radius:10px}
+#pickup-open{margin-left:auto;flex:none}
+#pickup-open[data-on],#pickup-welcome[data-on]{color:#ffea9c;border-color:#ffd16d;background:#19455e}
+#midi-status{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.welcome-languages{flex-wrap:wrap;align-items:center}
+#pickup-dialog{width:min(440px,94vw);padding:22px;text-align:left;line-height:1.5}
+#pickup-dialog h2{font-size:21px;margin:0}
+#pickup-dialog p{font-size:14px;line-height:1.5;margin:8px 0 14px;color:#c1e4f6}
+#pickup-dialog label{display:block;color:#a9e7ff;font-size:14px;margin-top:12px}
+#pickup-dialog select{display:block;min-width:0;width:100%;height:42px;font-size:16px;margin-top:4px}
+#pickup-dialog .pickup-pair{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+#pickup-dialog input,#pickup-dialog meter{width:100%;display:block;accent-color:#57dcf5}
+#pickup-dialog meter{height:18px}
+#pickup-readout{background:#03192f;border-radius:12px;padding:12px;margin:16px 0 8px;color:#9adff2;font-size:14px}
+#pickup-note{display:block;font-size:25px;color:#ffdf83;text-align:center;font-weight:bold}
+#pickup-dialog #pickup-status{margin:6px 0 14px;overflow-wrap:anywhere}
+#pickup-dialog button{width:100%;margin:0;min-height:42px;font-size:16px}
+#pickup-dialog button:disabled{opacity:.55}
+@media(max-width:650px),(orientation:portrait){#pickup-open{margin-top:6px;width:100%}}
+</style>
+<dialog class="coral-welcome" id="pickup-dialog" aria-labelledby="pickup-title">
+  <h2 id="pickup-title" data-en="Audio input">音声入力</h2>
+  <p data-en="Allow microphone access, then select your interface. Play one clean note at a time. Use direct monitoring on your interface.">マイクの使用を許可し、インターフェースを選んでください。クリーンな音で単音ずつ弾き、音は機器側でモニターしてください。</p>
+  <label><span data-en="Input device">入力機器</span><select id="pickup-device"><option value="" data-en="System default">システム標準</option></select></label>
+  <div class="pickup-pair">
+    <label><span data-en="Instrument">入力楽器</span><select id="pickup-type">
+      <option value="0" data-en="Guitar">ギター</option><option value="12" data-en="Bass (+1 octave)">ベース（+1オクターブ）</option>
+    </select></label>
+    <label><span data-en="Channel">チャンネル</span><select id="pickup-channel"><option value="0">CH 1</option><option value="1">CH 2</option></select></label>
+  </div>
+  <label><span data-en="Input threshold">検出する最小音量</span>　<output id="pickup-threshold">−45 dB</output>
+    <input type="range" min="-65" max="-20" step="1" value="-45" id="pickup-gate">
+  </label>
+  <div id="pickup-readout">
+    <label for="pickup-meter" style="margin:0" data-en="Input level">入力レベル</label>
+    <meter id="pickup-meter" min="-75" max="0" value="-75"></meter>
+    <span data-en="Detected → Answer">検出音 → 解答音</span><output id="pickup-note">—</output>
+  </div>
+  <p role="status" id="pickup-status"></p>
+  <div class="pickup-pair">
+    <button type="button" class="secondary" id="pickup-connect">接続</button>
+    <button type="button" class="primary-btn" id="pickup-close" data-en="Close">閉じる</button>
+  </div>
+</dialog>
+<script>
+// Runs on the audio rendering thread. Only levels, note numbers and onset times leave it.
+function installPickupProcessor(){
+  class PickupProcessor extends AudioWorkletProcessor {
+    constructor(options){
+      super();
+      this.stride=Math.max(1,Math.round(sampleRate/10000));
+      this.rate=sampleRate/this.stride;
+      this.hop=Math.round(this.rate*.008);
+      this.port.onmessage=event=>this.configure(event.data);
+      this.configure(options.processorOptions);
+    }
+    configure(settings){
+      this.settings=settings;
+      this.gate=10**(settings.db/20);
+      this.minLag=Math.floor(this.rate/(settings.bass?700:1500));
+      this.maxLag=Math.ceil(this.rate/(settings.bass?28:72));
+      this.samples=new Float32Array(2*this.maxLag+2);
+      this.diff=new Float32Array(this.maxLag+2);
+      this.count=0;
+      this.sum=0;
+      this.offset=0;
+      this.peak=0;
+      this.energy=0;
+      this.envelope=0;
+      this.lastHit=-1;
+      this.lastMeter=-1;
+      this.sounding=false;
+      this.pending=false;
+      this.held=null;
+      this.candidate=null;
+      this.stable=0;
+      this.quiet=0;
+    }
+    pitch(){
+      // YIN cumulative mean normalized difference, followed by parabolic refinement.
+      const x=this.samples,d=this.diff;
+      let sum=0;
+      d[0]=1;
+      for(let lag=1;lag<=this.maxLag+1;lag++){
+        let error=0;
+        for(let j=0;j<this.maxLag;j++){
+          const delta=x[j]-x[j+lag];
+          error+=delta*delta;
+        }
+        sum+=error;
+        d[lag]=sum>0 ? error*lag/sum : 1;
+        const p=lag-1;
+        if(p<this.minLag || d[p]>.14 || d[p]>d[p-1] || d[p]>=d[lag])continue;
+        const refinement=.5*(d[p-1]-d[p+1])/(d[p-1]-2*d[p]+d[p+1]);
+        const midi=69+12*Math.log2(this.rate/(p+refinement)/440);
+        return Math.round(midi);
+      }
+      return null;
+    }
+    analyze(time){
+      const rms=Math.sqrt(this.energy/this.hop);
+      const rise=rms>this.envelope*2.2;
+      this.envelope=Math.max(rms,this.envelope*.88);
+      if(time-this.lastMeter>.065){
+        this.port.postMessage({level:20*Math.log10(Math.max(.00001,this.peak))});
+        this.lastMeter=time;
+        this.peak=0;
+      }
+      if(rms<this.gate*.65){
+        if(++this.quiet>=3){
+          this.sounding=false;
+          this.pending=false;
+          this.held=null;
+          this.stable=0;
+        }
+        return;
+      }
+      this.quiet=0;
+      if(rms>=this.gate && (!this.sounding || (rise && time-this.lastHit>.085 && !this.pending))){
+        this.sounding=true;
+        this.pending=true;
+        this.attack=time-this.hop/this.rate;
+        this.stable=0;
+      }
+      if(!this.sounding)return;
+      const windowSeconds=this.samples.length/this.rate;
+      if(this.pending && time-this.attack<windowSeconds*.9)return;
+      const note=this.pitch();
+      if(note===null){
+        this.stable=0;
+        if(time-this.attack>.15)this.pending=false;
+        return;
+      }
+      if(this.candidate!==note || !this.stable){
+        this.candidate=note;
+        this.firstStable=time;
+        this.stable=0;
+      }
+      this.stable++;
+      if(!this.pending && (this.held===note || rms<this.gate))return;
+      if(this.stable<(this.pending?2:4) || time-this.lastHit<.075)return;
+      const at=this.pending ? this.attack : this.firstStable-windowSeconds/2;
+      this.port.postMessage({note,at,revision:this.settings.revision});
+      this.held=note;
+      this.pending=false;
+      this.lastHit=time;
+    }
+    process(inputs){
+      const data=inputs[0][this.settings.channel];
+      if(!data)return true;
+      for(let i=0;i<data.length;i++){
+        this.sum+=data[i];
+        if(++this.count<this.stride)continue;
+        const value=this.sum/this.stride;
+        this.sum=0;
+        this.count=0;
+        this.samples[this.samples.length-this.hop+this.offset]=value;
+        this.energy+=value*value;
+        this.peak=Math.max(this.peak,Math.abs(value));
+        if(++this.offset===this.hop){
+          this.analyze(currentTime+i/sampleRate);
+          this.samples.copyWithin(0,this.hop);
+          this.offset=0;
+          this.energy=0;
+        }
+      }
+      return true;
+    }
+  }
+  registerProcessor('ocean-pickup',PickupProcessor);
+}
+const pickupInput=(()=>{
+  const get=name=>document.getElementById('pickup-'+name);
+  const dialog=get('dialog'), device=get('device'), instrument=get('type'), channel=get('channel');
+  const gate=get('gate'), meter=get('meter'), readout=get('note'), status=get('status');
+  const connect=get('connect'), close=get('close'), open=get('open');
+  const welcome=document.createElement('button');
+  welcome.id='pickup-welcome';
+  welcome.type='button';
+  welcomeLanguages.append(welcome);
+  const media=navigator.mediaDevices;
+  let session=null, busy=false, loadedContext=null, revision=0, acceptFrom=0;
+  let message=null, deviceListVersion=0;
+  function update(){
+    const online=!!session;
+    delete open.dataset.range;
+    const title=formText('音声入力','Audio input');
+    const name=instrument.selectedOptions[0].textContent;
+    for(const button of [welcome,open]){
+      button.textContent=online ? '● '+formText('音声','Audio')+' · '+name : title;
+      button.toggleAttribute('data-on',online);
+      button.title=online ? title+' · '+session.track.label : title;
+    }
+    connect.textContent=online ? formText('解除','Disconnect') : formText('接続','Connect');
+    connect.disabled=device.disabled=busy;
+    status.textContent=busy ? formText('接続中…','Connecting…') :
+      message ? formText(...message) :
+      online ? formText('接続中　','Connected · ')+session.track.label :
+      formText('未接続　［接続］で入力を開始します。','Disconnected. Select Connect to start.');
+  }
+  for(const label of dialog.querySelectorAll('[data-en]'))label.dataset.ja=label.textContent;
+  function translate(){
+    for(const label of dialog.querySelectorAll('[data-en]')){
+      label.textContent=formText(label.dataset.ja,label.dataset.en);
+    }
+    update();
+  }
+  new MutationObserver(translate).observe(document.documentElement,{attributes:true,attributeFilter:['lang']});
+  translate();
+
+  async function listDevices(){
+    if(!media?.enumerateDevices)return;
+    const version=++deviceListVersion;
+    try{
+      const entries=await media.enumerateDevices();
+      if(version!==deviceListVersion)return;
+      const selected=session?.track.getSettings().deviceId || device.value;
+      device.options.length=1;
+      for(const entry of entries){
+        if(entry.kind==='audioinput' && entry.deviceId && entry.label){
+          device.add(new Option(entry.label,entry.deviceId));
+        }
+      }
+      if(Array.from(device.options).some(option=>option.value===selected))device.value=selected;
+    }catch{
+      if(dialog.open)status.textContent=formText('入力機器の一覧を取得できません。','Could not list input devices.');
+    }
+  }
+  function settings(){
+    return {channel:Number(channel.value),bass:instrument.value==='12',db:Number(gate.value),revision};
+  }
+  function configure(){
+    revision++;
+    get('threshold').textContent=gate.value+' dB';
+    readout.textContent='—';
+    meter.value=-75;
+    session?.node.port.postMessage(settings());
+    update();
+  }
+  function displayPitch(note){
+    return noteName(note)+(Math.floor(note/12)-1);
+  }
+  function receive({data}){
+    if(data.level!==undefined){
+      if(dialog.open)meter.value=data.level;
+      return;
+    }
+    if(!session || data.revision!==revision || document.hidden)return;
+    const pitch=data.note+Number(instrument.value);
+    if(dialog.open){
+      readout.textContent=displayPitch(data.note)+' → '+displayPitch(pitch);
+      return;
+    }
+    if(data.at<acceptFrom || !document.hasFocus() || document.querySelector('dialog[open]'))return;
+    if(manta){
+      if(manta.mode==='octa')octaTap(data.at);
+      else if(manta.mode==='moko')mokoAnswer(pitch,data.at);
+      else if(manta.mode==='fin' && data.at>=fin.answerAt)mantaInput(pitch);
+      else if(manta.mode==='battle' && data.at>=manta.answerAt)mantaInput(pitch);
+      else if(manta.mode==='echo')mantaInput(pitch);
+      return;
+    }
+    if(game.phase!=='guess' || data.at<game.pickupFrom)return;
+    const position=answerPosition(pitch);
+    if(position){
+      if(open.dataset.range)update();
+      choose(position);
+    }
+    else {
+      open.dataset.range='true';
+      open.textContent=displayPitch(pitch)+formText(' 音域外',' out of range');
+    }
+  }
+  function disconnect(){
+    if(session){
+      const {node,source,track}=session;
+      session=null;
+      node.port.onmessage=null;
+      node.port.close();
+      node.onprocessorerror=null;
+      source.disconnect();
+      node.disconnect();
+      track.stop();
+      clockUsers.delete(node);
+      queueAudioIdle();
+    }
+    channel.options[1].disabled=false;
+    message=null;
+    configure();
+  }
+  function lost(){
+    disconnect();
+    message=['入力が停止しました。機器を確認して再接続してください。','Input stopped. Check your device and reconnect.'];
+    update();
+  }
+  async function start(){
+    if(busy)return;
+    const selected=device.value;
+    disconnect();
+    busy=true;
+    update();
+    let stream;
+    try{
+      if(!media?.getUserMedia || !window.AudioWorkletNode){
+        message=['HTTPSで開き、音声入力に対応したブラウザをお使いください。','Open via HTTPS in a browser with audio input support.'];
+        return;
+      }
+      const ctx=ensureAudio();
+      await unlockAudio();
+      if(loadedContext!==ctx){
+        const code='('+installPickupProcessor.toString()+')()';
+        const url=URL.createObjectURL(new Blob([code],{type:'text/javascript'}));
+        try{await ctx.audioWorklet.addModule(url);}
+        finally{URL.revokeObjectURL(url);}
+        loadedContext=ctx;
+      }
+      if(!dialog.open)return;
+      const audio={echoCancellation:false,noiseSuppression:false,autoGainControl:false,channelCount:{ideal:2}};
+      if(selected)audio.deviceId={exact:selected};
+      stream=await media.getUserMedia({audio});
+      if(!dialog.open || !busy)return;
+      const track=stream.getAudioTracks()[0];
+      if(track.readyState!=='live')throw new Error('Inactive input');
+      if(track.getSettings().channelCount===1){
+        channel.value='0';
+        channel.options[1].disabled=true;
+      }
+      const source=ctx.createMediaStreamSource(stream);
+      const node=new AudioWorkletNode(ctx,'ocean-pickup',{
+        numberOfInputs:1,numberOfOutputs:1,outputChannelCount:[1],
+        channelCountMode:'max',channelInterpretation:'discrete',processorOptions:settings()
+      });
+      session={node,source,track};
+      node.port.onmessage=receive;
+      node.onprocessorerror=()=>{if(session?.node===node)lost();};
+      track.onended=()=>{if(session?.track===track)lost();};
+      // The processor leaves its output silent. Monitor via the interface.
+      source.connect(node);
+      node.connect(ctx.destination);
+      clockUsers.add(node);
+      await unlockAudio();
+      await listDevices();
+    }catch(error){
+      disconnect();
+      message=error.name==='NotAllowedError'
+        ? ['ブラウザとMacのマイクへのアクセスを許可してください。','Allow microphone access in your browser and macOS.']
+        : ['音声入力を開始できません。接続先とブラウザの設定を確認してください。','Could not start input. Check your device and browser settings.'];
+    }finally{
+      if(!session)stream?.getTracks().forEach(track=>track.stop());
+      busy=false;
+      update();
+    }
+  }
+  function show(){
+    if(session)ensureAudio();
+    update();
+    dialog.showModal();
+    listDevices();
+  }
+  for(const button of [open,welcome])button.addEventListener('click',show);
+  connect.addEventListener('click',()=>session?disconnect():start());
+  device.addEventListener('change',()=>{if(session)start();});
+  for(const field of [channel,instrument,gate])field.addEventListener('input',configure);
+  close.addEventListener('click',()=>dialog.close());
+  dialog.addEventListener('close',()=>{acceptFrom=audioContext?.currentTime||0;});
+  media?.addEventListener('devicechange',()=>{if(dialog.open)listDevices();});
+  window.addEventListener('pagehide',()=>{busy=false;disconnect();});
+  window.addEventListener('focus',()=>{
+    if(session){
+      acceptFrom=ensureAudio().currentTime;
+    }
+  });
+  document.addEventListener('visibilitychange',()=>{
+    if(session && !document.hidden)acceptFrom=ensureAudio().currentTime;
+  });
+  // Wait for pitch confirmation before expiring a rhythm target. Its scoring window is unchanged.
+  return {
+    get analysisDelay(){
+      if(!session)return 0;
+      return instrument.value==='12' ? .14 : .09;
+    }
+  };
 })();
 </script>
 </body>
