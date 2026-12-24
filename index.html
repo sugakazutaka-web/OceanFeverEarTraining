@@ -7997,7 +7997,7 @@ extraUIReady=true;refreshExtraUI();
 </style>
 <dialog class="coral-welcome" id="pickup-dialog" aria-labelledby="pickup-title">
   <h2 id="pickup-title" data-en="Audio input">音声入力</h2>
-  <p data-en="Select a device to connect. If it isn’t listed, click Connect and allow microphone access. Play one clean note at a time. Use direct monitoring on your interface.">機器を選ぶと接続します。一覧にない場合は［接続］でマイクの使用を許可してください。クリーンな音で単音ずつ弾き、音は機器側でモニターしてください。</p>
+  <p data-en="Select a device to connect. If it isn’t listed, click Connect and allow microphone access. Detected notes play through the instrument selected in the game.">機器を選ぶと接続します。一覧にない場合は［接続］でマイクの使用を許可してください。認識した音はゲームで選択中の楽器の音色で鳴ります。</p>
   <label><span data-en="Input device">入力機器</span><select id="pickup-device"><option value="" data-en="System default">システム標準</option></select></label>
   <div class="pickup-pair">
     <label><span data-en="Instrument">入力楽器</span><select id="pickup-type">
@@ -8050,6 +8050,7 @@ class InstrumentDetector {
       this.envelope=0;
       this.lastAttack=-Infinity;
       this.armed=true;
+      this.belowGate=0;
       this.pending=false;
       this.held=null;
       this.candidate=null;
@@ -8099,18 +8100,21 @@ class InstrumentDetector {
       if(rms<this.gate){
         this.stable=0;
         this.pending=false;
-        if(rms<this.gate*.7){
-          if(++this.quiet>=4){
-            this.armed=true;
-            this.held=null;
-          }
-        }else this.quiet=0;
+        this.quiet=rms<this.gate*.7 ? this.quiet+1 : 0;
+        // A muted string releases quickly, a fading note gets a little more time.
+        if(++this.belowGate>=10 || this.quiet>=4){
+          if(this.held!==null)this.send({release:true,revision:this.settings.revision});
+          this.armed=true;
+          this.held=null;
+        }
         return;
       }
       this.quiet=0;
+      this.belowGate=0;
       if(!this.pending && (this.armed || rise) && time-this.lastAttack>=.115){
         this.armed=false;
         this.pending=true;
+        if(this.held!==null)this.send({release:true,revision:this.settings.revision});
         this.held=null;
         this.lastAttack=time-this.hop/this.rate;
         this.stable=0;
@@ -8256,7 +8260,14 @@ const pickupInput=(()=>{
   function settings(){
     return {channel:Number(channel.value),bass:instrument.value==='12',db:Number(gate.value),revision};
   }
+  // The pickup is monophonic. Keep its voice independent of held MIDI keys.
+  let stopVoice=null;
+  function releaseVoice(){
+    if(stopVoice)stopVoice();
+    stopVoice=null;
+  }
   function configure(){
+    releaseVoice();
     revision++;
     get('threshold').textContent=gate.value+' dB';
     readout.textContent='—';
@@ -8299,8 +8310,6 @@ const pickupInput=(()=>{
     }else if(data.levels[selected]<threshold && data.levels[1-selected]>=threshold){
       const other=2-selected;
       text=formText('CH '+other+' に信号があります。','Signal on CH '+other+'.');
-    }else if(data.levels[selected]<threshold){
-      text=formText('しきい値未満・入力待ち','Below threshold · Waiting for a note');
     }
     if(health.textContent!==text)health.textContent=text;
   }
@@ -8316,23 +8325,38 @@ const pickupInput=(()=>{
       session.detectorLevel={value:data.rms,time:performance.now()};
       return;
     }
+    releaseVoice();
+    if(data.release || !document.hasFocus())return;
     const pitch=data.note+Number(instrument.value);
     if(dialog.open){
+      stopVoice=play(pitch,null);
       readout.textContent=displayPitch(data.note)+' → '+displayPitch(pitch);
       return;
     }
-    if(data.at<acceptFrom || !document.hasFocus() || document.querySelector('dialog[open]'))return;
+    if(data.at<acceptFrom || document.querySelector('dialog[open]'))return;
     if(manta){
-      if(manta.mode==='octa')octaTap(data.at);
-      else if(manta.mode==='moko')mokoAnswer(pitch,data.at);
+      if(manta.mode==='octa'){
+        octaTap(data.at);
+        return;
+      }
+      if(!['moko','fin','battle','echo'].includes(manta.mode))return;
+      stopVoice=play(pitch,null);
+      if(manta.mode==='moko')mokoAnswer(pitch,data.at);
       else if(manta.mode==='fin' && data.at>=fin.answerAt)mantaInput(pitch);
       else if(manta.mode==='battle' && data.at>=manta.answerAt)mantaInput(pitch);
       else if(manta.mode==='echo')mantaInput(pitch);
       return;
     }
-    if(game.phase!=='guess' || data.at<game.pickupFrom)return;
+    if(game.phase==='playing')return;
+    if(formPractice() && (game.phase==='reward' || game.phase==='complete'))return;
+    if(game.phase!=='guess'){
+      stopVoice=play(pitch,null);
+      return;
+    }
+    if(data.at<game.pickupFrom)return;
     const position=answerPosition(pitch);
     if(position){
+      stopVoice=play(pitch,null);
       if(open.dataset.range)update();
       choose(position);
     }
@@ -8401,6 +8425,7 @@ const pickupInput=(()=>{
   function useCompatibility(state){
     if(session!==state || state.detector)return;
     try{
+      releaseVoice();
       removeProcessor(state);
       const ctx=audioContext;
       const count=state.track.getSettings().channelCount===1 ? 1 : 2;
@@ -8490,6 +8515,7 @@ const pickupInput=(()=>{
       const state={source,stream,track,splitter,silence,analysers,samples:new Float32Array(4096),
         highs:[{peak:0,time:0},{peak:0,time:0}],lastCheck:ctx.currentTime,channels:null,node:null,detector:null};
       session=state;
+      track.onmute=()=>{if(session===state)releaseVoice();};
       track.onended=()=>{if(session===state)lost();};
       clockUsers.add(state);
       stage='AudioWorklet';
@@ -8544,7 +8570,11 @@ const pickupInput=(()=>{
   for(const field of [channel,instrument])field.addEventListener('change',configure);
   gate.addEventListener('input',configure);
   close.addEventListener('click',()=>dialog.close());
-  dialog.addEventListener('close',()=>{acceptFrom=audioContext?.currentTime||0;});
+  dialog.addEventListener('close',()=>{
+    releaseVoice();
+    acceptFrom=audioContext?.currentTime||0;
+  });
+  window.addEventListener('blur',releaseVoice);
   media?.addEventListener('devicechange',()=>{if(dialog.open)listDevices();});
   window.addEventListener('pagehide',()=>{busy=false;disconnect();});
   window.addEventListener('focus',()=>{
@@ -8553,7 +8583,8 @@ const pickupInput=(()=>{
     }
   });
   document.addEventListener('visibilitychange',()=>{
-    if(session && !document.hidden)acceptFrom=ensureAudio().currentTime;
+    if(document.hidden)releaseVoice();
+    else if(session)acceptFrom=ensureAudio().currentTime;
   });
   // Wait for pitch confirmation before expiring a rhythm target. Its scoring window is unchanged.
   return {
