@@ -7982,7 +7982,11 @@ extraUIReady=true;refreshExtraUI();
 #pickup-dialog select{display:block;min-width:0;width:100%;height:42px;font-size:16px;margin-top:4px}
 #pickup-dialog .pickup-pair{display:grid;grid-template-columns:1fr 1fr;gap:12px}
 #pickup-dialog input,#pickup-dialog meter{width:100%;display:block;accent-color:#57dcf5}
-#pickup-dialog meter{height:18px}
+#pickup-dialog meter{height:18px;min-width:0}
+#pickup-dialog .input-row{display:grid;grid-template-columns:44px 1fr 68px;align-items:center;gap:8px;font-variant-numeric:tabular-nums}
+#pickup-dialog .input-row output{text-align:right}
+#pickup-dialog .input-row.selected{color:#ffdf83}
+#pickup-dialog #pickup-health{margin:4px 0 10px;color:#ffdf83;font-size:13px}
 #pickup-readout{background:#03192f;border-radius:12px;padding:12px;margin:16px 0 8px;color:#9adff2;font-size:14px}
 #pickup-note{display:block;font-size:25px;color:#ffdf83;text-align:center;font-weight:bold}
 #pickup-dialog #pickup-status{margin:6px 0 14px;overflow-wrap:anywhere}
@@ -7992,7 +7996,7 @@ extraUIReady=true;refreshExtraUI();
 </style>
 <dialog class="coral-welcome" id="pickup-dialog" aria-labelledby="pickup-title">
   <h2 id="pickup-title" data-en="Audio input">音声入力</h2>
-  <p data-en="Allow microphone access, then select your interface. Play one clean note at a time. Use direct monitoring on your interface.">マイクの使用を許可し、インターフェースを選んでください。クリーンな音で単音ずつ弾き、音は機器側でモニターしてください。</p>
+  <p data-en="Select a device to connect. If it isn’t listed, click Connect and allow microphone access. Play one clean note at a time. Use direct monitoring on your interface.">機器を選ぶと接続します。一覧にない場合は［接続］でマイクの使用を許可してください。クリーンな音で単音ずつ弾き、音は機器側でモニターしてください。</p>
   <label><span data-en="Input device">入力機器</span><select id="pickup-device"><option value="" data-en="System default">システム標準</option></select></label>
   <div class="pickup-pair">
     <label><span data-en="Instrument">入力楽器</span><select id="pickup-type">
@@ -8004,8 +8008,10 @@ extraUIReady=true;refreshExtraUI();
     <input type="range" min="-65" max="-20" step="1" value="-45" id="pickup-gate">
   </label>
   <div id="pickup-readout">
-    <label for="pickup-meter" style="margin:0" data-en="Input level">入力レベル</label>
-    <meter id="pickup-meter" min="-75" max="0" value="-75"></meter>
+    <span data-en="Input levels">入力レベル</span>
+    <div class="input-row"><span>CH 1</span><meter id="pickup-meter" aria-label="CH 1" min="0" max="75" value="0"></meter><output id="pickup-db1">—</output></div>
+    <div class="input-row"><span>CH 2</span><meter id="pickup-meter2" aria-label="CH 2" min="0" max="75" value="0"></meter><output id="pickup-db2">—</output></div>
+    <p id="pickup-health"></p>
     <span data-en="Detected → Answer">検出音 → 解答音</span><output id="pickup-note">—</output>
   </div>
   <p role="status" id="pickup-status"></p>
@@ -8036,7 +8042,7 @@ function installPickupProcessor(){
       this.count=0;
       this.sum=0;
       this.offset=0;
-      this.peak=0;
+      this.peaks=new Float32Array(2);
       this.energy=0;
       this.envelope=0;
       this.lastHit=-1;
@@ -8073,11 +8079,6 @@ function installPickupProcessor(){
       const rms=Math.sqrt(this.energy/this.hop);
       const rise=rms>this.envelope*2.2;
       this.envelope=Math.max(rms,this.envelope*.88);
-      if(time-this.lastMeter>.065){
-        this.port.postMessage({level:20*Math.log10(Math.max(.00001,this.peak))});
-        this.lastMeter=time;
-        this.peak=0;
-      }
       if(rms<this.gate*.65){
         if(++this.quiet>=3){
           this.sounding=false;
@@ -8118,7 +8119,21 @@ function installPickupProcessor(){
       this.lastHit=time;
     }
     process(inputs){
-      const data=inputs[0][this.settings.channel];
+      // Measure both USB channels before choosing a channel for pitch detection.
+      const channels=inputs[0];
+      const count=Math.min(channels.length,2);
+      for(let ch=0;ch<count;ch++){
+        const samples=channels[ch];
+        let peak=this.peaks[ch];
+        for(let i=0;i<samples.length;i++)peak=Math.max(peak,Math.abs(samples[i]));
+        this.peaks[ch]=peak;
+      }
+      if(currentTime-this.lastMeter>=.065){
+        this.port.postMessage({levels:this.peaks,count,revision:this.settings.revision});
+        this.peaks.fill(0);
+        this.lastMeter=currentTime;
+      }
+      const data=channels[count===1 ? 0 : this.settings.channel];
       if(!data)return true;
       for(let i=0;i<data.length;i++){
         this.sum+=data[i];
@@ -8128,7 +8143,6 @@ function installPickupProcessor(){
         this.count=0;
         this.samples[this.samples.length-this.hop+this.offset]=value;
         this.energy+=value*value;
-        this.peak=Math.max(this.peak,Math.abs(value));
         if(++this.offset===this.hop){
           this.analyze(currentTime+i/sampleRate);
           this.samples.copyWithin(0,this.hop);
@@ -8144,7 +8158,10 @@ function installPickupProcessor(){
 const pickupInput=(()=>{
   const get=name=>document.getElementById('pickup-'+name);
   const dialog=get('dialog'), device=get('device'), instrument=get('type'), channel=get('channel');
-  const gate=get('gate'), meter=get('meter'), readout=get('note'), status=get('status');
+  const gate=get('gate'), readout=get('note'), status=get('status');
+  const meters=[get('meter'),get('meter2')], decibels=[get('db1'),get('db2')];
+  const health=get('health');
+  let lastReport=0, healthTimer;
   const connect=get('connect'), close=get('close'), open=get('open');
   const welcome=document.createElement('button');
   welcome.id='pickup-welcome';
@@ -8168,7 +8185,7 @@ const pickupInput=(()=>{
     status.textContent=busy ? formText('接続中…','Connecting…') :
       message ? formText(...message) :
       online ? formText('接続中　','Connected · ')+session.track.label :
-      formText('未接続　［接続］で入力を開始します。','Disconnected. Select Connect to start.');
+      formText('未接続　機器を選択するか［接続］を押してください。','Disconnected. Choose a device or click Connect.');
   }
   for(const label of dialog.querySelectorAll('[data-en]'))label.dataset.ja=label.textContent;
   function translate(){
@@ -8205,19 +8222,52 @@ const pickupInput=(()=>{
     revision++;
     get('threshold').textContent=gate.value+' dB';
     readout.textContent='—';
-    meter.value=-75;
+    for(const meter of meters)meter.value=0;
+    for(const label of decibels)label.textContent='—';
+    health.textContent='';
     session?.node.port.postMessage(settings());
     update();
   }
   function displayPitch(note){
     return noteName(note)+(Math.floor(note/12)-1);
   }
+  function levels(data){
+    lastReport=performance.now();
+    const mono=data.count===1;
+    if(data.count)channel.options[1].disabled=mono;
+    if(mono && channel.value!=='0'){
+      channel.value='0';
+      configure();
+    }
+    if(!dialog.open)return;
+    const selected=Number(channel.value);
+    for(let ch=0;ch<2;ch++){
+      const peak=data.levels[ch];
+      const db=peak>0 ? Math.round(20*Math.log10(peak)) : -Infinity;
+      meters[ch].value=ch<data.count ? Math.max(0,75+db) : 0;
+      meters[ch].parentElement.classList.toggle('selected',ch===selected);
+      decibels[ch].textContent=ch>=data.count ? '—' : db<=-75 ? '≤ −75 dB' : db+' dB';
+    }
+    const threshold=10**(Number(gate.value)/20);
+    let text='';
+    if(session.track.muted || !data.count){
+      text=formText('ブラウザから音声が届いていません。','No audio stream from the browser.');
+    }else if(mono){
+      text=formText('モノラル入力です。CH 1を使用します。','Mono input. Using CH 1.');
+    }else if(data.levels[selected]<threshold && data.levels[1-selected]>=threshold){
+      const other=2-selected;
+      text=formText('CH '+other+' に信号があります。','Signal on CH '+other+'.');
+    }else if(Math.max(...data.levels)<.00018){
+      text=formText('入力待ちです。楽器を弾いてください。','Waiting for a signal. Play a note.');
+    }
+    if(health.textContent!==text)health.textContent=text;
+  }
   function receive({data}){
-    if(data.level!==undefined){
-      if(dialog.open)meter.value=data.level;
+    if(!session || data.revision!==revision || document.hidden)return;
+    if(data.levels){
+      levels(data);
       return;
     }
-    if(!session || data.revision!==revision || document.hidden)return;
     const pitch=data.note+Number(instrument.value);
     if(dialog.open){
       readout.textContent=displayPitch(data.note)+' → '+displayPitch(pitch);
@@ -8244,6 +8294,7 @@ const pickupInput=(()=>{
     }
   }
   function disconnect(){
+    clearInterval(healthTimer);
     if(session){
       const {node,source,track}=session;
       session=null;
@@ -8302,7 +8353,13 @@ const pickupInput=(()=>{
         numberOfInputs:1,numberOfOutputs:1,outputChannelCount:[1],
         channelCountMode:'max',channelInterpretation:'discrete',processorOptions:settings()
       });
-      session={node,source,track};
+      session={node,source,track,stream};
+      lastReport=performance.now();
+      healthTimer=setInterval(()=>{
+        if(dialog.open && performance.now()-lastReport>1500){
+          health.textContent=formText('入力処理が停止中です。解除して再接続してください。','Audio processing stopped. Disconnect and reconnect.');
+        }
+      },750);
       node.port.onmessage=receive;
       node.onprocessorerror=()=>{if(session?.node===node)lost();};
       track.onended=()=>{if(session?.track===track)lost();};
@@ -8325,14 +8382,16 @@ const pickupInput=(()=>{
   }
   function show(){
     if(session)ensureAudio();
+    lastReport=performance.now();
     update();
     dialog.showModal();
     listDevices();
   }
   for(const button of [open,welcome])button.addEventListener('click',show);
   connect.addEventListener('click',()=>session?disconnect():start());
-  device.addEventListener('change',()=>{if(session)start();});
-  for(const field of [channel,instrument,gate])field.addEventListener('input',configure);
+  device.addEventListener('change',start);
+  for(const field of [channel,instrument])field.addEventListener('change',configure);
+  gate.addEventListener('input',configure);
   close.addEventListener('click',()=>dialog.close());
   dialog.addEventListener('close',()=>{acceptFrom=audioContext?.currentTime||0;});
   media?.addEventListener('devicechange',()=>{if(dialog.open)listDevices();});
