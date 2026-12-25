@@ -5612,7 +5612,7 @@ function recordPracticeChord(def,sequence,plan){
     const notes=manta.deck[manta.index],step=manta.stage<2?mantaBeat:mantaBeat/2;
     manta.phase='listen';manta.cursor=0;
     manta.clearAnswersAt=start;
-    manta.answerAt=start+(manta.stage<2 ? 3*mantaBeat : notes.length*step);
+    manta.answerAt=start+(manta.stage<2 ? mantaBeat : notes.length*step);
     manta.deadline=remaining===null?start+4*mantaBar:manta.answerAt+remaining;
     mantaKeyboard(notes,start,step);mantaDraw();
   }
